@@ -65,6 +65,7 @@ GitHub Actions builds and deploys the frontend to GitHub Pages on pushes to `mai
 - Vite
 - lucide-react
 - Vitest
+- FFmpeg.wasm (`@ffmpeg/core` 0.12.10, GPL-2.0-or-later core build)
 
 ## Privacy and responsible use
 
@@ -73,3 +74,7 @@ Local files are processed in the browser in this version. The app does not uploa
 ## Roadmap
 
 See [ROADMAP.md](./ROADMAP.md) for the complete product scope, security requirements and target architecture.
+
+## Third-party media engine notice
+
+The browser conversion engine loads the FFmpeg WebAssembly core `@ffmpeg/core` 0.12.10 from the unpkg CDN. That core build is distributed under GPL-2.0-or-later and includes external codec libraries. Its corresponding build sources are available from the [ffmpeg.wasm core repository](https://github.com/ffmpegwasm/ffmpeg.wasm-core) and [FFmpeg source repository](https://github.com/FFmpeg/FFmpeg). Review the applicable licenses before redistributing or modifying the media engine.

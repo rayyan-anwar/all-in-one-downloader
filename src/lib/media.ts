@@ -14,6 +14,12 @@ export type ParsedMediaLink =
 const audioExtensions = new Set(['mp3', 'wav', 'm4a', 'aac', 'ogg', 'oga', 'flac', 'opus']);
 const videoExtensions = new Set(['mp4', 'm4v', 'webm', 'mov', 'mkv', 'ogv', 'avi', 'mpeg', 'mpg']);
 
+export function isAudioMediaFile(file: Pick<File, 'name' | 'type'>): boolean {
+  if (file.type.startsWith('audio/')) return true;
+  const extension = file.name.split('.').pop()?.toLowerCase() ?? '';
+  return audioExtensions.has(extension);
+}
+
 function isHost(host: string, domain: string): boolean {
   return host === domain || host.endsWith('.' + domain);
 }

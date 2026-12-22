@@ -121,3 +121,6 @@ footer span { flex: 0 0 auto; color: #8292aa; font-size: 9px; letter-spacing: 1p
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+.compact-input { min-width: 145px; width: 100%; padding: 10px 11px; color: #e8edf6; background: #0b1425; border: 1px solid #3b4964; border-radius: 9px; font-size: 11px; }
+.compact-input:focus { outline: 2px solid var(--mint); outline-offset: 2px; }

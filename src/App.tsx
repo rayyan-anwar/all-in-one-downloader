@@ -5,7 +5,7 @@ import {
   Globe2, LoaderCircle
 } from 'lucide-react';
 import { formatBytes, isAllowedLocalMedia, isAudioMediaFile, parseMediaLink, safeFilename, type ParsedMediaLink } from './lib/media';
-import { convertMedia, type OutputFormat, type OutputQuality, type AudioBitrate } from './lib/transcode';
+import { convertMedia, type OutputFormat, type OutputQuality, type AudioBitrate, type CompressionPreset } from './lib/transcode';
 import { loadActivity, saveActivity, type Activity } from './lib/activity';
 
 const MAX_FILE_BYTES = 512 * 1024 * 1024;
@@ -63,6 +63,9 @@ function App() {
   const [outputFormat, setOutputFormat] = useState<OutputFormat>('mp4');
   const [outputQuality, setOutputQuality] = useState<OutputQuality>('original');
   const [audioBitrate, setAudioBitrate] = useState<AudioBitrate>('192');
+  const [trimStart, setTrimStart] = useState('0');
+  const [trimEnd, setTrimEnd] = useState('');
+  const [compression, setCompression] = useState<CompressionPreset>('balanced');
   const [conversionProgress, setConversionProgress] = useState(0);
   const [progress, setProgress] = useState(0);
   const [mediaInfo, setMediaInfo] = useState<{ duration?: number; width?: number; height?: number }>({});
@@ -210,7 +213,19 @@ function App() {
         sourceBlob = await readResponseBlob(response, 256 * 1024 * 1024);
       }
       const sourceFile = new File([sourceBlob], sourceName, { type: sourceBlob.type || file?.type || 'application/octet-stream' });
-      const result = await convertMedia(sourceFile, outputFormat, outputQuality, audioBitrate, setConversionProgress);
+      const parseTime = (value: string, label: string): number | undefined => {
+        if (!value.trim()) return undefined;
+        const parts = value.trim().split(':');
+        if (parts.length > 3 || parts.some(part => !/^\\d+(?:\\.\\d+)?$/.test(part))) throw new Error(label + ' must use seconds or HH:MM:SS.');
+        const seconds = parts.reduce((total, part) => total * 60 + Number(part), 0);
+        if (!Number.isFinite(seconds) || seconds < 0) throw new Error(label + ' is invalid.');
+        return seconds;
+      };
+      const startSeconds = parseTime(trimStart, 'Trim start') ?? 0;
+      const endSeconds = parseTime(trimEnd, 'Trim end');
+      if (endSeconds !== undefined && endSeconds <= startSeconds) throw new Error('Trim end must be later than trim start.');
+      if (mediaInfo.duration !== undefined && endSeconds !== undefined && endSeconds > mediaInfo.duration) throw new Error('Trim end cannot exceed the media duration.');
+      const result = await convertMedia(sourceFile, outputFormat, outputQuality, audioBitrate, setConversionProgress, { startSeconds, endSeconds, compression });
       const baseName = sourceName.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 100) || 'media';
       const filename = baseName + '.' + outputFormat;
       const downloadUrl = URL.createObjectURL(result);
@@ -352,7 +367,12 @@ function App() {
                 <div><label htmlFor="output-format">Save as</label><select id="output-format" value={outputFormat} onChange={event => setOutputFormat(event.target.value as OutputFormat)}>{mediaKind === 'video' && <><option value="mp4">MP4 video</option><option value="webm">WebM video</option><option value="gif">Animated GIF</option></>}<option value="mp3">MP3 audio</option><option value="m4a">M4A audio</option><option value="wav">WAV audio</option></select></div>
                 {(outputFormat === 'mp4' || outputFormat === 'webm' || outputFormat === 'gif') && <div><label htmlFor="output-quality">Video quality</label><select id="output-quality" value={outputQuality} onChange={event => setOutputQuality(event.target.value as OutputQuality)}><option value="original">Original resolution</option><option value="144">144p</option><option value="240">240p</option><option value="360">360p</option><option value="480">480p</option><option value="720">720p</option><option value="1080">1080p</option></select></div>}
                 {(outputFormat === 'mp3' || outputFormat === 'm4a') && <div><label htmlFor="audio-bitrate">Audio bitrate</label><select id="audio-bitrate" value={audioBitrate} onChange={event => setAudioBitrate(event.target.value as AudioBitrate)}><option value="64">64 kbps</option><option value="128">128 kbps</option><option value="192">192 kbps</option><option value="256">256 kbps</option><option value="320">320 kbps</option></select></div>}
-                <span className="quality-note">Actual conversion • GIF is silent • local browser processing • no upscaling</span>
+                {(outputFormat === 'mp4' || outputFormat === 'webm' || outputFormat === 'gif') && <>
+                  <div><label htmlFor="trim-start">Start (seconds or HH:MM:SS)</label><input id="trim-start" className="compact-input" value={trimStart} onChange={event => setTrimStart(event.target.value)} inputMode="decimal" placeholder="0" /></div>
+                  <div><label htmlFor="trim-end">End (optional)</label><input id="trim-end" className="compact-input" value={trimEnd} onChange={event => setTrimEnd(event.target.value)} inputMode="decimal" placeholder="Full duration" /></div>
+                  <div><label htmlFor="compression">Compression</label><select id="compression" value={compression} onChange={event => setCompression(event.target.value as CompressionPreset)}><option value="higher">Higher quality</option><option value="balanced">Balanced</option><option value="smaller">Smaller file</option></select></div>
+                </>}
+                <span className="quality-note">Actual conversion • GIF is silent • local browser processing • no upscaling. Trim and compression apply on conversion.</span>
               </div>
               <div className="action-row">
                 <button className="primary" onClick={downloadMedia} disabled={busy || converting}><Download size={17} /> {busy ? 'Downloading…' : 'Download original'}</button>

@@ -30,7 +30,7 @@ describe('buildConversionArgs', () => {
     expect(args).toContain('libx264');
     expect(args).toContain('yuv420p');
     expect(args).toContain('+faststart');
-    expect(args.join(' ')).toContain('scale=-2:min(ih\\\\,720)');
+    expect(args.join(' ')).toContain('scale=-2:min(ih\\,720)');
   });
 
   it('does not add a scale filter for original resolution', () => {

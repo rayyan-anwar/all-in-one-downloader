@@ -1,46 +1,70 @@
-# OpenMedia Downloader
+# All-in-One Downloader
 
-A free, responsive browser-based media preview and downloader for direct media URLs and local files.
+A privacy-first media workspace for previewing and saving authorized direct media links and local audio/video files.
 
-## Features
+## Current working features
 
-- Preview browser-compatible direct video and audio URLs.
-- Save direct media when the source permits browser access (CORS may be required).
-- Preview and save local video/audio files in their original format.
-- Recognize YouTube, Instagram, Facebook, TikTok, X, Vimeo and Dailymotion links; YouTube embed preview is available where the video allows embedding.
-- Mobile-friendly React + TypeScript interface.
+- Validate HTTP(S) URLs and recognize common public media-platform links.
+- Recognize YouTube links for privacy-enhanced embedded preview when the video permits embedding.
+- Recognize Instagram, Facebook, TikTok, X, Vimeo and Dailymotion links for official-page navigation; no restricted stream extraction.
+- Preview browser-compatible direct MP4, WebM, MOV, MP3, WAV, M4A and other supported media.
+- Import local audio/video files up to 512 MB, drag and drop, and preview without uploading.
+- Download original media when browser access and source CORS permissions allow.
+- Stream direct downloads with progress, cancellation, a 512 MB safety cap and useful error handling.
+- Display available file size, duration and video dimensions.
+- Keep a small in-memory recent activity list for the current session.
+- Reject localhost and common private-network IP ranges in pasted URLs.
 
 ## Important limitations
 
-This project does **not** download from every webpage. A page URL is not necessarily a media-file URL. Some providers require authentication, signed URLs, special APIs, or restrict downloads. This client-only build does not bypass DRM, login walls, paywalls, or platform download controls.
+This is the currently implemented frontend baseline, not yet the full roadmap product.
 
-The current build saves original files; it does not transcode video to MP3, merge adaptive streams, or create resolutions that the source does not provide. Resolution selection and server-side media processing are not implemented.
-
-Use only media you own or are authorized to download.
+- Not every webpage is a direct media URL. Provider authentication, signed URLs, CORS, DRM, source policies and unsupported codecs can prevent playback or saving.
+- Platform links are not converted into downloadable streams. Use official platform features and only content you own or are authorized to save.
+- Local conversion, trimming, compression, GIF creation, subtitles, batch queues, persistent history and cloud processing are not implemented yet.
+- Cloud mode is not available in this deployment. Local files remain in the browser; no cloud upload is performed.
+- GitHub Pages hosts the static frontend only. A separately hosted and secured API/worker service is required for cloud processing.
 
 ## Run locally
 
-Requirements: Node.js 20+ and npm.
+Requirements: Node.js 22+ and npm.
 
 ```bash
 npm install
 npm run dev
 ```
 
-Create a production build:
+Production build and preview:
 
 ```bash
 npm run build
 npm run preview
 ```
 
-## Tech stack
+Run automated tests:
 
-- React 19
-- TypeScript
+```bash
+npm test
+```
+
+## Deployment
+
+GitHub Actions builds and deploys the frontend to GitHub Pages on pushes to `main`.
+
+- Live site: https://rayyan-anwar.github.io/all-in-one-downloader/
+- Actions: https://github.com/rayyan-anwar/all-in-one-downloader/actions
+
+## Technology
+
+- React 19 + TypeScript
 - Vite
 - lucide-react
+- Vitest
 
-## Repository
+## Privacy and responsible use
 
-https://github.com/rayyan-anwar/all-in-one-downloader
+Local files are processed in the browser in this version. The app does not upload selected files. Only use media you own or have permission to download. No DRM, login, paywall or platform restriction bypass is provided.
+
+## Roadmap
+
+See [ROADMAP.md](./ROADMAP.md) for the complete product scope, security requirements and target architecture.

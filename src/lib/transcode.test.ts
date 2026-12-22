@@ -17,6 +17,18 @@ describe('getInputExtension', () => {
 });
 
 describe('buildConversionArgs', () => {
+  it('adds trim seek and duration arguments and rejects invalid ranges', () => {
+    const args = buildConversionArgs('source.mp4', 'clip.mp4', 'mp4', 'original', '192', { startSeconds: 5, endSeconds: 12 });
+    expect(args.slice(0, 6)).toEqual(['-y', '-ss', '5', '-i', 'source.mp4', '-t']);
+    expect(args).toContain('7');
+    expect(() => buildConversionArgs('source.mp4', 'clip.mp4', 'mp4', 'original', '192', { startSeconds: 10, endSeconds: 5 })).toThrow();
+  });
+
+  it('applies smaller-file and higher-quality compression profiles', () => {
+    expect(buildConversionArgs('a.mp4', 'b.mp4', 'mp4', 'original', '192', { compression: 'smaller' })).toContain('30');
+    expect(buildConversionArgs('a.mp4', 'b.mp4', 'mp4', 'original', '192', { compression: 'higher' })).toContain('19');
+  });
+
   it('maps audio explicitly for MP3 and applies the selected bitrate', () => {
     const args = buildConversionArgs('source.mp4', 'result.mp3', 'mp3', 'original', '320');
     expect(args).toContain('0:a:0');

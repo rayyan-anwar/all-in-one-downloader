@@ -7,7 +7,7 @@ import {
 import { formatBytes, isAllowedLocalMedia, parseMediaLink, safeFilename, type ParsedMediaLink } from './lib/media';
 
 type Activity = { id: number; name: string; detail: string; time: string };
-const MAX_FILE_BYTES = 1024 * 1024 * 1024;
+const MAX_FILE_BYTES = 512 * 1024 * 1024;
 
 function App() {
   const [url, setUrl] = useState('');
@@ -76,7 +76,7 @@ function App() {
     setStatus('');
     clearCurrentMedia();
     if (!isAllowedLocalMedia(selected, MAX_FILE_BYTES)) {
-      setError('Choose a valid audio or video file smaller than 1 GB. The file stays on this device.');
+      setError('Choose a valid audio or video file smaller than 512 MB. The file stays on this device.');
       return;
     }
     const objectUrl = URL.createObjectURL(selected);
@@ -114,7 +114,7 @@ function App() {
         const contentType = response.headers.get('content-type') || '';
         if (contentType.includes('text/html')) throw new Error('The source returned a webpage instead of a media file.');
         const total = Number(response.headers.get('content-length') || 0);
-        if (total > MAX_FILE_BYTES) throw new Error('The media file is larger than the 1 GB browser-download limit.');
+        if (total > MAX_FILE_BYTES) throw new Error('The media file is larger than the 512 MB browser-download limit.');
         if (!response.body) {
           blob = await response.blob();
           setProgress(100);

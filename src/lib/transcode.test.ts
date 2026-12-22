@@ -33,6 +33,15 @@ describe('buildConversionArgs', () => {
     expect(args.join(' ')).toContain('scale=-2:min(ih\\,720)');
   });
 
+
+  it('builds a silent looping GIF conversion profile', () => {
+    const args = buildConversionArgs('source.mp4', 'result.gif', 'gif', '480', '128');
+    expect(args).toContain('0:v:0');
+    expect(args).toContain('-an');
+    expect(args).toContain('-loop');
+    expect(args.at(-1)).toBe('result.gif');
+  });
+
   it('does not add a scale filter for original resolution', () => {
     const args = buildConversionArgs('source.mp4', 'result.webm', 'webm', 'original', '128');
     expect(args).not.toContain('-vf');
@@ -53,7 +62,8 @@ describe('outputMime', () => {
     ['webm', 'video/webm'],
     ['mp3', 'audio/mpeg'],
     ['m4a', 'audio/mp4'],
-    ['wav', 'audio/wav']
+    ['wav', 'audio/wav'],
+    ['gif', 'image/gif']
   ] as const)('returns the correct MIME type for %s', (format, mime) => {
     expect(outputMime(format)).toBe(mime);
   });

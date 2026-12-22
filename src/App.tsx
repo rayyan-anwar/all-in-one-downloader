@@ -89,7 +89,7 @@ function App() {
     const objectUrl = URL.createObjectURL(selected);
     objectUrlRef.current = objectUrl;
     setFile(selected);
-    setOutputFormat(selected.type.startsWith('audio/') ? 'mp3' : 'mp4');
+    setOutputFormat(selected.type.startsWith('audio/') || /\\.(mp3|wav|m4a|aac|ogg|oga|flac|opus)$/i.test(selected.name) ? 'mp3' : 'mp4');
     setParsed(null);
     setMediaUrl(objectUrl);
     setMode('file');

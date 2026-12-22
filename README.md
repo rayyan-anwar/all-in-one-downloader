@@ -18,7 +18,7 @@ A privacy-first media workspace for previewing and saving authorized direct medi
 - Export a JPG thumbnail from the currently selected frame of a playable video when browser canvas permissions allow.
 - Trim video/GIF conversions using start and optional end times; validated ranges are passed to FFmpeg.
 - Apply higher-quality, balanced or smaller-file compression profiles to MP4/WebM output.
-- Queue up to 20 local files for sequential batch conversion; each output downloads separately and individual failures are reported.
+- Queue up to 20 local files for sequential batch conversion; each output downloads separately, shared trim/compression settings apply, and failed files remain queued for retry.
 - Keep up to eight recent download/conversion records in browser local storage, with a clear-history control; media files themselves are never stored in history.
 - Reject localhost and common private-network IP ranges in pasted URLs.
 
@@ -30,7 +30,7 @@ This is the currently implemented frontend baseline, not yet the full roadmap pr
 - Platform links are not converted into downloadable streams. Use official platform features and only content you own or are authorized to save.
 - Conversion is limited to browser-supported FFmpeg codecs and source files under 256 MB; large conversions need substantial device memory and can fail on low-memory devices.
 - Direct-link conversion requires source CORS access. YouTube and social-platform previews do not expose a downloadable source stream in this app.
-- Subtitle editing, subtitle burn-in, batch ZIP packaging, pause/resume and retry controls are not implemented yet. Batch conversion runs sequentially and downloads each output separately. GIF export is available as a basic silent looping conversion profile.
+- Subtitle editing, subtitle burn-in, batch ZIP packaging and pause/resume are not implemented yet. Batch conversion runs sequentially, downloads each output separately and supports retrying failed files. GIF export is available as a basic silent looping conversion profile.
 - Cloud mode is not available in this deployment. Local files remain in the browser; no cloud upload is performed.
 - GitHub Pages hosts the static frontend only. A separately hosted and secured API/worker service is required for cloud processing.
 

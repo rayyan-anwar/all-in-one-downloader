@@ -19,6 +19,11 @@ describe('parseMediaLink', () => {
     expect(parseMediaLink('https://www.instagram.com/p/abc/')).toMatchObject({ kind: 'platform', platform: 'Instagram' });
     expect(parseMediaLink('https://instagram.com.attacker.example/file.mp4')).toMatchObject({ kind: 'direct' });
   });
+  it('rejects private network and local host URLs', () => {
+    expect(() => parseMediaLink('http://127.0.0.1/video.mp4')).toThrow(/public website/i);
+    expect(() => parseMediaLink('http://192.168.1.10/video.mp4')).toThrow(/public website/i);
+    expect(() => parseMediaLink('http://printer.local/video.mp4')).toThrow(/public website/i);
+  });
   it('rejects invalid protocols and credential-bearing URLs', () => {
     expect(() => parseMediaLink('javascript:alert(1)')).toThrow(/HTTP and HTTPS/i);
     expect(() => parseMediaLink('https://user:pass@example.com/a.mp4')).toThrow(/usernames or passwords/i);
@@ -44,8 +49,10 @@ describe('formatBytes and local files', () => {
     const video = { size: 1024, type: 'video/mp4' } as File;
     const invalid = { size: 0, type: 'video/mp4' } as File;
     const oversized = { size: 2048, type: 'audio/mpeg' } as File;
+    const extensionOnly = { size: 1024, type: '', name: 'clip.mp4' } as File;
     expect(isAllowedLocalMedia(video, 1500)).toBe(true);
     expect(isAllowedLocalMedia(invalid, 1500)).toBe(false);
     expect(isAllowedLocalMedia(oversized, 1500)).toBe(false);
+    expect(isAllowedLocalMedia(extensionOnly, 1500)).toBe(true);
   });
 });

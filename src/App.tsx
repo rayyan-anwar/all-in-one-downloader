@@ -247,6 +247,7 @@ function App() {
     const incoming = Array.from(event.target.files ?? []);
     const valid = incoming.filter(item => isAllowedLocalMedia(item, 256 * 1024 * 1024));
     const rejected = incoming.length - valid.length;
+    if (valid.length) setBatchFailedFiles([]);
     setBatchFiles(current => [...current, ...valid].filter((item, index, all) => all.findIndex(other => other.name === item.name && other.size === item.size && other.lastModified === item.lastModified) === index).slice(0, 20));
     setError(rejected ? rejected + ' file(s) were skipped. Batch conversion accepts media files up to 256 MB each.' : '');
     event.target.value = '';

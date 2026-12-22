@@ -4,7 +4,7 @@ import {
   Upload, ExternalLink, CheckCircle2, FileAudio, X, Clock, HardDrive,
   Globe2, LoaderCircle
 } from 'lucide-react';
-import { formatBytes, isAllowedLocalMedia, parseMediaLink, safeFilename, type ParsedMediaLink } from './lib/media';
+import { formatBytes, isAllowedLocalMedia, isAudioMediaFile, parseMediaLink, safeFilename, type ParsedMediaLink } from './lib/media';
 import { convertMedia, type OutputFormat, type OutputQuality, type AudioBitrate } from './lib/transcode';
 
 type Activity = { id: number; name: string; detail: string; time: string };
@@ -33,8 +33,7 @@ function App() {
   const objectUrlRef = useRef('');
 
   const mediaKind = useMemo(() => {
-    if (file?.type.startsWith('audio/')) return 'audio';
-    if (file && /\.(mp3|wav|m4a|aac|ogg|oga|flac|opus)$/i.test(file.name)) return 'audio';
+    if (file && isAudioMediaFile(file)) return 'audio';
     if (parsed?.kind === 'direct' && parsed.mediaKind === 'audio') return 'audio';
     return 'video';
   }, [file, parsed]);
@@ -90,7 +89,7 @@ function App() {
     const objectUrl = URL.createObjectURL(selected);
     objectUrlRef.current = objectUrl;
     setFile(selected);
-    setOutputFormat(selected.type.startsWith('audio/') || /\.(mp3|wav|m4a|aac|ogg|oga|flac|opus)$/i.test(selected.name) ? 'mp3' : 'mp4');
+    setOutputFormat(isAudioMediaFile(selected) ? 'mp3' : 'mp4');
     setParsed(null);
     setMediaUrl(objectUrl);
     setMode('file');

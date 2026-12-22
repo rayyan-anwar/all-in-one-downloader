@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatBytes, isAllowedLocalMedia, isAudioMediaFile, parseMediaLink, safeFilename } from './media';
+import { formatBytes, isAllowedLocalMedia, isAudioMediaFile, parseMediaLink, parseTimeInput, safeFilename } from './media';
 
 describe('parseMediaLink', () => {
   it('recognizes a direct MP4 link', () => {
@@ -60,5 +60,20 @@ describe('formatBytes and local files', () => {
     expect(isAllowedLocalMedia(invalid, 1500)).toBe(false);
     expect(isAllowedLocalMedia(oversized, 1500)).toBe(false);
     expect(isAllowedLocalMedia(extensionOnly, 1500)).toBe(true);
+  });
+});
+
+describe('parseTimeInput', () => {
+  it('parses seconds, MM:SS and HH:MM:SS', () => {
+    expect(parseTimeInput('12.5')).toBe(12.5);
+    expect(parseTimeInput('02:03')).toBe(123);
+    expect(parseTimeInput('01:02:03')).toBe(3723);
+    expect(parseTimeInput('')).toBeUndefined();
+  });
+  it('rejects malformed and out-of-range time components', () => {
+    expect(() => parseTimeInput('1:60')).toThrow(/less than 60/i);
+    expect(() => parseTimeInput('1:2:60')).toThrow(/less than 60/i);
+    expect(() => parseTimeInput('1:2:3:4')).toThrow();
+    expect(() => parseTimeInput('-1')).toThrow();
   });
 });

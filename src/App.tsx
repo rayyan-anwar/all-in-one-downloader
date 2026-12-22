@@ -230,6 +230,41 @@ function App() {
     }
   }
 
+  function downloadThumbnail() {
+    setError('');
+    const video = document.querySelector<HTMLVideoElement>('.video-player');
+    if (!video || !video.videoWidth || !video.videoHeight) {
+      setError('Wait for the video to load and choose a frame before exporting its thumbnail.');
+      return;
+    }
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('Thumbnail canvas is not available in this browser.');
+      context.drawImage(video, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob(blob => {
+        if (!blob) {
+          setError('The thumbnail could not be generated. The source may block canvas export.');
+          return;
+        }
+        const link = document.createElement('a');
+        const baseName = (file?.name || 'media').replace(/\\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 80) || 'media';
+        const objectUrl = URL.createObjectURL(blob);
+        link.href = objectUrl;
+        link.download = baseName + '-thumbnail.jpg';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30000);
+        setStatus('Thumbnail exported as JPG.');
+      }, 'image/jpeg', 0.92);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Thumbnail export failed. The source may not allow canvas access.');
+    }
+  }
+
   function cancelDownload() {
     abortRef.current?.abort();
   }
@@ -322,6 +357,7 @@ function App() {
               <div className="action-row">
                 <button className="primary" onClick={downloadMedia} disabled={busy || converting}><Download size={17} /> {busy ? 'Downloading…' : 'Download original'}</button>
                 <button className="secondary" onClick={convertAndDownload} disabled={busy || converting}><LoaderCircle size={15} className={converting ? 'spin' : ''} /> {converting ? 'Converting…' : 'Convert & download'}</button>
+                {mediaKind === 'video' && <button className="secondary" onClick={downloadThumbnail} disabled={busy || converting}><FileVideo size={15} /> Save current frame</button>}
                 {busy && <button className="secondary" onClick={cancelDownload}><X size={15} /> Cancel</button>}
               </div>
               {busy && <div className="progress-track"><div className="progress-fill" style={{ width: progress + '%' }} /></div>}

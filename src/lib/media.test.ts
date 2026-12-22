@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatBytes, isAllowedLocalMedia, parseMediaLink, safeFilename } from './media';
+import { formatBytes, isAllowedLocalMedia, isAudioMediaFile, parseMediaLink, safeFilename } from './media';
 
 describe('parseMediaLink', () => {
   it('recognizes a direct MP4 link', () => {
@@ -44,6 +44,12 @@ describe('formatBytes and local files', () => {
   it('formats byte sizes', () => {
     expect(formatBytes(0)).toBe('0 B');
     expect(formatBytes(1024)).toBe('1.0 KB');
+  });
+  it('detects audio files by MIME type or extension when MIME is missing', () => {
+    expect(isAudioMediaFile({ name: 'track.mp3', type: '' })).toBe(true);
+    expect(isAudioMediaFile({ name: 'track.wav', type: 'application/octet-stream' })).toBe(true);
+    expect(isAudioMediaFile({ name: 'clip.mp4', type: '' })).toBe(false);
+    expect(isAudioMediaFile({ name: 'unknown.bin', type: 'audio/mpeg' })).toBe(true);
   });
   it('accepts supported audio/video files within the limit', () => {
     const video = { size: 1024, type: 'video/mp4' } as File;

@@ -64,7 +64,7 @@ export function buildConversionArgs(
     args.push('-map', '0:v:0?', '-map', '0:a:0?', '-c:v', 'libvpx', '-deadline', 'realtime', '-cpu-used', '8', '-crf', '32', '-b:v', '0', '-c:a', 'libopus', '-b:a', audioBitrate + 'k');
   }
   if ((format === 'mp4' || format === 'webm') && quality !== 'original') {
-    args.push('-vf', 'scale=-2:min(ih\\\\,' + quality + ')');
+    args.push('-vf', 'scale=-2:min(ih\\,' + quality + ')');
   }
   args.push(outputName);
   return args;

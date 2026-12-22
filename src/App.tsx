@@ -438,6 +438,19 @@ function App() {
               <p className="fine-print">Format conversion uses FFmpeg in your browser for supported source codecs. Conversion is limited to 256 MB and requires available device memory. Direct links must allow browser CORS access. Platform embeds are preview-only.</p>
             </div>
           )}
+
+          <div className="batch-tools">
+            <input ref={batchInputRef} className="hidden" type="file" accept="video/*,audio/*" multiple onChange={addBatchFiles} />
+            <div className="batch-heading"><strong>Batch conversion</strong><span>{batchFiles.length}/20 files queued</span></div>
+            <div className="batch-actions">
+              <button className="secondary" onClick={() => batchInputRef.current?.click()} disabled={batchBusy || batchFiles.length >= 20}>Add files</button>
+              <button className="secondary" onClick={() => { setBatchFiles([]); setBatchFailedFiles([]); }} disabled={!batchFiles.length || batchBusy}>Clear queue</button>
+              <button className="primary" onClick={convertBatch} disabled={!batchFiles.length || batchBusy || busy || converting}>{batchBusy ? 'Processing batch…' : batchFailedFiles.length ? 'Retry failed (' + batchFiles.length + ')' : 'Convert batch'}</button>
+            </div>
+            {batchFiles.length > 0 && <ul className="batch-list">{batchFiles.map((item, index) => <li key={item.name + item.size + item.lastModified}>{index + 1}. {item.name} <span>{formatBytes(item.size)}</span></li>)}</ul>}
+            {batchBusy && <><div className="progress-track"><div className="progress-fill" style={{ width: batchProgress + '%' }} /></div><p className="fine-print">Batch conversion is sequential. Keep this tab open until the queue finishes.</p></>}
+            {batchFailedFiles.length > 0 && !batchBusy && <p className="fine-print">{batchFailedFiles.length} failed file(s) remain in the queue. Select Retry failed to run them again.</p>}
+          </div>
         </div>
 
         <div className="supported"><span>CAPABILITIES</span>{['MP4 / WebM', 'MP3 / M4A / WAV', 'Quality selection', 'Local conversion', 'Original download', 'Approved embeds'].map(item => <span className="support-chip" key={item}>{item}</span>)}</div>

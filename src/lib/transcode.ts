@@ -3,6 +3,7 @@ import { toBlobURL } from '@ffmpeg/util';
 
 export type OutputFormat = 'mp4' | 'webm' | 'mp3' | 'm4a' | 'wav';
 export type OutputQuality = 'original' | '144' | '240' | '360' | '480' | '720' | '1080';
+export type AudioBitrate = '64' | '128' | '192' | '256' | '320';
 
 let ffmpegInstance: FFmpeg | null = null;
 let loading: Promise<FFmpeg> | null = null;
@@ -46,6 +47,7 @@ export async function convertMedia(
   input: File,
   format: OutputFormat,
   quality: OutputQuality,
+  audioBitrate: AudioBitrate,
   onProgress: (value: number) => void
 ): Promise<Blob> {
   if (input.size <= 0 || input.size > 256 * 1024 * 1024) {
@@ -60,14 +62,14 @@ export async function convertMedia(
     await ffmpeg.writeFile('source.' + inputExtension, new Uint8Array(await input.arrayBuffer()));
     const args = ['-i', 'source.' + inputExtension, '-y'];
 
-    if (format === 'mp3') args.push('-vn', '-c:a', 'libmp3lame', '-b:a', '192k');
-    if (format === 'm4a') args.push('-vn', '-c:a', 'aac', '-b:a', '192k', '-f', 'ipod');
+    if (format === 'mp3') args.push('-vn', '-c:a', 'libmp3lame', '-b:a', audioBitrate + 'k');
+    if (format === 'm4a') args.push('-vn', '-c:a', 'aac', '-b:a', audioBitrate + 'k', '-f', 'ipod');
     if (format === 'wav') args.push('-vn', '-c:a', 'pcm_s16le');
     if (format === 'mp4') {
-      args.push('-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '23', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart');
+      args.push('-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '23', '-c:a', 'aac', '-b:a', audioBitrate + 'k', '-movflags', '+faststart');
     }
     if (format === 'webm') {
-      args.push('-c:v', 'libvpx', '-deadline', 'realtime', '-cpu-used', '8', '-crf', '32', '-b:v', '0', '-c:a', 'libopus', '-b:a', '128k');
+      args.push('-c:v', 'libvpx', '-deadline', 'realtime', '-cpu-used', '8', '-crf', '32', '-b:v', '0', '-c:a', 'libopus', '-b:a', audioBitrate + 'k');
     }
     if ((format === 'mp4' || format === 'webm') && quality !== 'original') {
       args.push('-vf', 'scale=-2:min(ih\\,' + quality + ')');

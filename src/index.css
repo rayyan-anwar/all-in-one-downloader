@@ -124,3 +124,10 @@ footer span { flex: 0 0 auto; color: #8292aa; font-size: 9px; letter-spacing: 1p
 
 .compact-input { min-width: 145px; width: 100%; padding: 10px 11px; color: #e8edf6; background: #0b1425; border: 1px solid #3b4964; border-radius: 9px; font-size: 11px; }
 .compact-input:focus { outline: 2px solid var(--mint); outline-offset: 2px; }
+
+.batch-tools { margin-top: 18px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: #ffffff04; }
+.batch-heading, .batch-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 9px; }
+.batch-heading { color: #dce7f6; font-size: 11px; }
+.batch-heading span { color: #8192ad; font-size: 10px; }
+.batch-actions { justify-content: flex-start; margin-top: 10px; }
+.batch-actions .primary, .batch-actions .secondary { min-height: 37px; }

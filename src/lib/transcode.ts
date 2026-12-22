@@ -1,7 +1,7 @@
 import { FFmpeg } from '@ffmpeg/ffmpeg';
 import { toBlobURL } from '@ffmpeg/util';
 
-export type OutputFormat = 'mp4' | 'webm' | 'mp3' | 'm4a' | 'wav';
+export type OutputFormat = 'mp4' | 'webm' | 'mp3' | 'm4a' | 'wav' | 'gif';
 export type OutputQuality = 'original' | '144' | '240' | '360' | '480' | '720' | '1080';
 export type AudioBitrate = '64' | '128' | '192' | '256' | '320';
 
@@ -41,7 +41,8 @@ export function outputMime(format: OutputFormat): string {
     webm: 'video/webm',
     mp3: 'audio/mpeg',
     m4a: 'audio/mp4',
-    wav: 'audio/wav'
+    wav: 'audio/wav',
+    gif: 'image/gif'
   }[format];
 }
 
@@ -59,6 +60,9 @@ export function buildConversionArgs(
   if (format === 'wav') args.push('-map', '0:a:0', '-vn', '-c:a', 'pcm_s16le');
   if (format === 'mp4') {
     args.push('-map', '0:v:0?', '-map', '0:a:0?', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '23', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', audioBitrate + 'k', '-movflags', '+faststart');
+  }
+  if (format === 'gif') {
+    args.push('-map', '0:v:0', '-an', '-vf', quality === 'original' ? 'fps=12,scale=min(480\\,iw):-1:flags=lanczos' : 'fps=12,scale=-2:min(ih\\,' + quality + '):flags=lanczos', '-loop', '0');
   }
   if (format === 'webm') {
     args.push('-map', '0:v:0?', '-map', '0:a:0?', '-c:v', 'libvpx', '-deadline', 'realtime', '-cpu-used', '8', '-crf', '32', '-b:v', '0', '-c:a', 'libopus', '-b:a', audioBitrate + 'k');

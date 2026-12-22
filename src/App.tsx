@@ -274,7 +274,7 @@ function App() {
     for (let index = 0; index < batchFiles.length; index += 1) {
       const item = batchFiles[index];
       try {
-        const result = await convertMedia(item, outputFormat, outputQuality, audioBitrate, value => setBatchProgress(Math.round((index + value / 100) / batchFiles.length * 100)), { compression });
+        const result = await convertMedia(item, outputFormat, outputQuality, audioBitrate, value => setBatchProgress(Math.round((index + value / 100) / batchFiles.length * 100)), { compression, startSeconds: batchStart, endSeconds: batchEnd });
         const baseName = item.name.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 100) || 'media';
         const filename = baseName + '.' + outputFormat;
         const downloadUrl = URL.createObjectURL(result);
@@ -295,7 +295,8 @@ function App() {
     if (failed.length) setError(failed.slice(0, 3).join(' | ') + (failed.length > 3 ? ' | and ' + (failed.length - 3) + ' more' : ''));
     setBatchBusy(false);
     setBatchProgress(100);
-    if (!failed.length) setBatchFiles([]);
+    setBatchFailedFiles(failedFiles);
+    setBatchFiles(failedFiles);
   }
 
   function downloadThumbnail() {

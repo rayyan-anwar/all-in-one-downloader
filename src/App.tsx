@@ -287,7 +287,8 @@ function App() {
         window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 30000);
         completed.push(filename);
       } catch (err) {
-        failedFiles.push(item);\n        failed.push(item.name + ': ' + (err instanceof Error ? err.message : 'conversion failed'));
+        failedFiles.push(item);
+        failed.push(item.name + ': ' + (err instanceof Error ? err.message : 'conversion failed'));
       }
     }
     setActivity(items => [...completed.map(name => ({ id: Date.now() + Math.random(), name, detail: 'Batch converted', time: new Date().toLocaleTimeString() })), ...items].slice(0, 8));

@@ -71,6 +71,10 @@ function App() {
   const [mediaInfo, setMediaInfo] = useState<{ duration?: number; width?: number; height?: number }>({});
   const [dragging, setDragging] = useState(false);
   const [activity, setActivity] = useState<Activity[]>(() => loadActivity());
+  const [batchFiles, setBatchFiles] = useState<File[]>([]);
+  const [batchBusy, setBatchBusy] = useState(false);
+  const [batchProgress, setBatchProgress] = useState(0);
+  const batchInputRef = useRef<HTMLInputElement>(null);
   const [mode, setMode] = useState<'url' | 'file'>('url');
   const fileRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -243,6 +247,49 @@ function App() {
     } finally {
       setConverting(false);
     }
+  }
+
+  function addBatchFiles(event: React.ChangeEvent<HTMLInputElement>) {
+    const incoming = Array.from(event.target.files ?? []);
+    const valid = incoming.filter(item => isAllowedLocalMedia(item, 256 * 1024 * 1024));
+    const rejected = incoming.length - valid.length;
+    setBatchFiles(current => [...current, ...valid].filter((item, index, all) => all.findIndex(other => other.name === item.name && other.size === item.size && other.lastModified === item.lastModified) === index).slice(0, 20));
+    setError(rejected ? rejected + ' file(s) were skipped. Batch conversion accepts media files up to 256 MB each.' : '');
+    event.target.value = '';
+  }
+
+  async function convertBatch() {
+    if (!batchFiles.length || batchBusy || busy || converting) return;
+    setBatchBusy(true);
+    setBatchProgress(0);
+    setError('');
+    const completed: string[] = [];
+    const failed: string[] = [];
+    for (let index = 0; index < batchFiles.length; index += 1) {
+      const item = batchFiles[index];
+      try {
+        const result = await convertMedia(item, outputFormat, outputQuality, audioBitrate, value => setBatchProgress(Math.round((index + value / 100) / batchFiles.length * 100)), { compression });
+        const baseName = item.name.replace(/\\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 100) || 'media';
+        const filename = baseName + '.' + outputFormat;
+        const downloadUrl = URL.createObjectURL(result);
+        const anchor = document.createElement('a');
+        anchor.href = downloadUrl;
+        anchor.download = filename;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 30000);
+        completed.push(filename);
+      } catch (err) {
+        failed.push(item.name + ': ' + (err instanceof Error ? err.message : 'conversion failed'));
+      }
+    }
+    setActivity(items => [...completed.map(name => ({ id: Date.now() + Math.random(), name, detail: 'Batch converted', time: new Date().toLocaleTimeString() })), ...items].slice(0, 8));
+    setStatus('Batch finished: ' + completed.length + ' converted, ' + failed.length + ' failed. Files download individually.');
+    if (failed.length) setError(failed.slice(0, 3).join(' | ') + (failed.length > 3 ? ' | and ' + (failed.length - 3) + ' more' : ''));
+    setBatchBusy(false);
+    setBatchProgress(100);
+    if (!failed.length) setBatchFiles([]);
   }
 
   function downloadThumbnail() {

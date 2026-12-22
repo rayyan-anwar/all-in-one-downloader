@@ -10,6 +10,9 @@ A privacy-first media workspace for previewing and saving authorized direct medi
 - Preview browser-compatible direct MP4, WebM, MOV, MP3, WAV, M4A and other supported media.
 - Import local audio/video files up to 512 MB, drag and drop, and preview without uploading.
 - Download original media when browser access and source CORS permissions allow.
+- Convert accessible media in-browser with FFmpeg to MP4, WebM, MP3, M4A or WAV.
+- Select video output height (Original, 144p, 240p, 360p, 480p, 720p or 1080p) without upscaling.
+- Select MP3/M4A audio bitrate (64, 128, 192, 256 or 320 kbps).
 - Stream direct downloads with progress, cancellation, a 512 MB safety cap and useful error handling.
 - Display available file size, duration and video dimensions.
 - Keep a small in-memory recent activity list for the current session.
@@ -21,7 +24,9 @@ This is the currently implemented frontend baseline, not yet the full roadmap pr
 
 - Not every webpage is a direct media URL. Provider authentication, signed URLs, CORS, DRM, source policies and unsupported codecs can prevent playback or saving.
 - Platform links are not converted into downloadable streams. Use official platform features and only content you own or are authorized to save.
-- Local conversion, trimming, compression, GIF creation, subtitles, batch queues, persistent history and cloud processing are not implemented yet.
+- Conversion is limited to browser-supported FFmpeg codecs and source files under 256 MB; large conversions need substantial device memory and can fail on low-memory devices.
+- Direct-link conversion requires source CORS access. YouTube and social-platform previews do not expose a downloadable source stream in this app.
+- Trimming, compression, GIF creation, subtitles, batch queues, persistent history and cloud processing are not implemented yet.
 - Cloud mode is not available in this deployment. Local files remain in the browser; no cloud upload is performed.
 - GitHub Pages hosts the static frontend only. A separately hosted and secured API/worker service is required for cloud processing.
 

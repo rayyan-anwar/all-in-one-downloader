@@ -6,8 +6,8 @@ import {
 } from 'lucide-react';
 import { formatBytes, isAllowedLocalMedia, isAudioMediaFile, parseMediaLink, safeFilename, type ParsedMediaLink } from './lib/media';
 import { convertMedia, type OutputFormat, type OutputQuality, type AudioBitrate } from './lib/transcode';
+import { loadActivity, saveActivity, type Activity } from './lib/activity';
 
-type Activity = { id: number; name: string; detail: string; time: string };
 const MAX_FILE_BYTES = 512 * 1024 * 1024;
 
 async function readResponseBlob(response: Response, maxBytes: number, onProgress?: (value: number) => void): Promise<Blob> {
@@ -67,7 +67,7 @@ function App() {
   const [progress, setProgress] = useState(0);
   const [mediaInfo, setMediaInfo] = useState<{ duration?: number; width?: number; height?: number }>({});
   const [dragging, setDragging] = useState(false);
-  const [activity, setActivity] = useState<Activity[]>([]);
+  const [activity, setActivity] = useState<Activity[]>(() => loadActivity());
   const [mode, setMode] = useState<'url' | 'file'>('url');
   const fileRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -83,6 +83,10 @@ function App() {
     if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
     abortRef.current?.abort();
   }, []);
+
+  useEffect(() => {
+    saveActivity(activity);
+  }, [activity]);
 
   function clearCurrentMedia() {
     if (objectUrlRef.current) {
@@ -342,7 +346,7 @@ function App() {
         <p><b>Cloud:</b> Planned as an opt-in mode. It will not be shown as available until a secured API, storage cleanup and consent flow are deployed and tested.</p>
       </section>
 
-      {activity.length > 0 && <section className="activity-panel"><h3>Recent activity</h3>{activity.map(item => <div className="activity-item" key={item.id}><FileAudio size={16} /><span>{item.name}<small>{item.detail} • {item.time}</small></span></div>)}</section>}
+      {activity.length > 0 && <section className="activity-panel"><div className="activity-heading"><h3>Recent activity</h3><button className="text-button" onClick={() => setActivity([])}>Clear history</button></div>{activity.map(item => <div className="activity-item" key={item.id}><FileAudio size={16} /><span>{item.name}<small>{item.detail} • {item.time}</small></span></div>)}</section>}
 
       <footer><p>Use only for media you own or are authorized to download. Not every webpage exposes a media file. Provider terms, source permissions, CORS and supported codecs apply. No DRM, login, paywall or platform restriction bypass.</p><span>ALL-IN-ONE DOWNLOADER</span></footer>
     </main>

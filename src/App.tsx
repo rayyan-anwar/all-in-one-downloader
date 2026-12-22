@@ -5,6 +5,7 @@ import {
   Globe2, LoaderCircle
 } from 'lucide-react';
 import { formatBytes, isAllowedLocalMedia, parseMediaLink, safeFilename, type ParsedMediaLink } from './lib/media';
+import { convertMedia, type OutputFormat, type OutputQuality } from './lib/transcode';
 
 type Activity = { id: number; name: string; detail: string; time: string };
 const MAX_FILE_BYTES = 512 * 1024 * 1024;
@@ -17,6 +18,10 @@ function App() {
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
+  const [converting, setConverting] = useState(false);
+  const [outputFormat, setOutputFormat] = useState<OutputFormat>('mp4');
+  const [outputQuality, setOutputQuality] = useState<OutputQuality>('original');
+  const [conversionProgress, setConversionProgress] = useState(0);
   const [progress, setProgress] = useState(0);
   const [mediaInfo, setMediaInfo] = useState<{ duration?: number; width?: number; height?: number }>({});
   const [dragging, setDragging] = useState(false);
@@ -167,6 +172,47 @@ function App() {
     }
   }
 
+  async function convertAndDownload() {
+    if (!mediaUrl || converting || busy) return;
+    setConverting(true);
+    setError('');
+    setConversionProgress(0);
+    try {
+      let sourceBlob: Blob;
+      let sourceName = file?.name || safeFilename(mediaUrl, mediaKind === 'audio' ? 'audio-source' : 'video-source');
+      if (file && mediaUrl.startsWith('blob:')) {
+        sourceBlob = file;
+      } else {
+        const response = await fetch(mediaUrl);
+        if (!response.ok) throw new Error('The source server returned HTTP ' + response.status + '.');
+        const contentType = response.headers.get('content-type') || '';
+        if (contentType.includes('text/html')) throw new Error('The source returned a webpage, not a media file.');
+        const length = Number(response.headers.get('content-length') || 0);
+        if (length > 256 * 1024 * 1024) throw new Error('Browser conversion is limited to source files under 256 MB.');
+        sourceBlob = await response.blob();
+        if (sourceBlob.size > 256 * 1024 * 1024) throw new Error('Browser conversion is limited to source files under 256 MB.');
+      }
+      const sourceFile = new File([sourceBlob], sourceName, { type: sourceBlob.type || file?.type || 'application/octet-stream' });
+      const result = await convertMedia(sourceFile, outputFormat, outputQuality, setConversionProgress);
+      const baseName = sourceName.replace(/\\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 100) || 'media';
+      const filename = baseName + '.' + outputFormat;
+      const downloadUrl = URL.createObjectURL(result);
+      const anchor = document.createElement('a');
+      anchor.href = downloadUrl;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 30000);
+      setStatus('Converted and downloaded: ' + filename);
+      setActivity(items => [{ id: Date.now(), name: filename, detail: formatBytes(result.size) + ' • Converted', time: new Date().toLocaleTimeString() }, ...items].slice(0, 8));
+    } catch (err) {
+      setError((err instanceof Error ? err.message : 'Conversion failed.') + ' Conversion runs in your browser; large files may need more memory.');
+    } finally {
+      setConverting(false);
+    }
+  }
+
   function cancelDownload() {
     abortRef.current?.abort();
   }
@@ -255,13 +301,13 @@ function App() {
                 {busy && <button className="secondary" onClick={cancelDownload}><X size={15} /> Cancel</button>}
                 <span className="format-hint">{file ? 'Local file • original bytes' : 'Direct source • original format'}</span>
               </div>
-              {busy && <div className="progress-track"><div className="progress-fill" style={{ width: progress + '%' }} /></div>}
-              <p className="fine-print">Original file only. No quality upscaling or format conversion is claimed here. Browser downloads require source CORS/access permission.</p>
+              {busy && <div className="progress-track"><div className="progress-fill" style={{ width: progress + '%' }} /></div>}\n              {converting && <div className="progress-track"><div className="progress-fill" style={{ width: conversionProgress + '%' }} /></div>}
+              <p className="fine-print">Format conversion uses FFmpeg in your browser for supported source codecs. Conversion is limited to 256 MB and requires available device memory. Direct links must allow browser CORS access. Platform embeds are preview-only.</p>
             </div>
           )}
         </div>
 
-        <div className="supported"><span>CAPABILITIES</span>{['Direct MP4 / WebM', 'MP3 / WAV', 'Local preview', 'Original download', 'Approved embeds', 'No account'].map(item => <span className="support-chip" key={item}>{item}</span>)}</div>
+        <div className="supported"><span>CAPABILITIES</span>{['MP4 / WebM', 'MP3 / M4A / WAV', 'Quality selection', 'Local conversion', 'Original download', 'Approved embeds'].map(item => <span className="support-chip" key={item}>{item}</span>)}</div>
       </section>
 
       <section className="features">
@@ -272,7 +318,7 @@ function App() {
 
       <section className="privacy-panel">
         <div><Globe2 size={18} /><strong>Processing modes</strong></div>
-        <p><b>Local:</b> Available now for file preview and original downloads. Files remain in your browser.</p>
+        <p><b>Local:</b> File preview, original downloads and FFmpeg conversion run in your browser. Files are not uploaded.</p>
         <p><b>Cloud:</b> Planned as an opt-in mode. It will not be shown as available until a secured API, storage cleanup and consent flow are deployed and tested.</p>
       </section>
 

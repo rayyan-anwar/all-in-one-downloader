@@ -1,153 +1,196 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Download, Link2, Play, FileVideo, Music2, ShieldCheck,
-  AlertCircle, Upload, ExternalLink, CheckCircle2
+  Download, Link2, Play, FileVideo, Music2, ShieldCheck, AlertCircle,
+  Upload, ExternalLink, CheckCircle2, FileAudio, X, Clock, HardDrive,
+  Globe2, LoaderCircle
 } from 'lucide-react';
+import { formatBytes, isAllowedLocalMedia, parseMediaLink, safeFilename, type ParsedMediaLink } from './lib/media';
 
-type Platform = { name: string; previewUrl?: string; originalUrl: string };
-
-function getPlatform(raw: string): Platform | null {
-  try {
-    const url = new URL(raw);
-    const host = url.hostname.toLowerCase().replace(/^www\./, '');
-    if (host === 'youtu.be' || host === 'youtube.com' || host === 'm.youtube.com') {
-      const id = host === 'youtu.be'
-        ? url.pathname.split('/').filter(Boolean)[0]
-        : url.searchParams.get('v') || url.pathname.split('/').filter(Boolean).pop();
-      return id ? {
-        name: 'YouTube',
-        previewUrl: 'https://www.youtube-nocookie.com/embed/' + id,
-        originalUrl: raw
-      } : null;
-    }
-    if (host === 'tiktok.com' || host.endsWith('.tiktok.com')) return { name: 'TikTok', originalUrl: raw };
-    if (host === 'instagram.com' || host.endsWith('.instagram.com')) return { name: 'Instagram', originalUrl: raw };
-    if (host === 'facebook.com' || host.endsWith('.facebook.com') || host === 'fb.watch') return { name: 'Facebook', originalUrl: raw };
-    if (host === 'x.com' || host === 'twitter.com' || host.endsWith('.x.com')) return { name: 'X', originalUrl: raw };
-    if (host === 'vimeo.com' || host === 'player.vimeo.com') return { name: 'Vimeo', originalUrl: raw };
-    if (host === 'dailymotion.com' || host === 'dai.ly') return { name: 'Dailymotion', originalUrl: raw };
-  } catch {
-    return null;
-  }
-  return null;
-}
-
-function getExtension(raw: string) {
-  try {
-    return new URL(raw).pathname.split('.').pop()?.toLowerCase() || '';
-  } catch {
-    return '';
-  }
-}
+type Activity = { id: number; name: string; detail: string; time: string };
+const MAX_FILE_BYTES = 1024 * 1024 * 1024;
 
 function App() {
   const [url, setUrl] = useState('');
+  const [parsed, setParsed] = useState<ParsedMediaLink | null>(null);
   const [mediaUrl, setMediaUrl] = useState('');
-  const [mediaKind, setMediaKind] = useState<'video' | 'audio'>('video');
-  const [platform, setPlatform] = useState<Platform | null>(null);
   const [file, setFile] = useState<File | null>(null);
-  const [status, setStatus] = useState('');
   const [error, setError] = useState('');
-  const [mode, setMode] = useState<'url' | 'file'>('url');
+  const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [mediaInfo, setMediaInfo] = useState<{ duration?: number; width?: number; height?: number }>({});
+  const [dragging, setDragging] = useState(false);
+  const [activity, setActivity] = useState<Activity[]>([]);
+  const [mode, setMode] = useState<'url' | 'file'>('url');
   const fileRef = useRef<HTMLInputElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const objectUrlRef = useRef('');
 
-  const isAudio = useMemo(() => mediaKind === 'audio', [mediaKind]);
+  const mediaKind = useMemo(() => {
+    if (file?.type.startsWith('audio/')) return 'audio';
+    if (parsed?.kind === 'direct' && parsed.mediaKind === 'audio') return 'audio';
+    return 'video';
+  }, [file, parsed]);
 
   useEffect(() => () => {
-    if (mediaUrl.startsWith('blob:')) URL.revokeObjectURL(mediaUrl);
-  }, [mediaUrl]);
+    if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
+    abortRef.current?.abort();
+  }, []);
+
+  function clearCurrentMedia() {
+    if (objectUrlRef.current) {
+      URL.revokeObjectURL(objectUrlRef.current);
+      objectUrlRef.current = '';
+    }
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setMediaUrl('');
+    setFile(null);
+    setParsed(null);
+    setMediaInfo({});
+    setProgress(0);
+  }
 
   function inspectUrl() {
     setError('');
     setStatus('');
-    setFile(null);
-    setPlatform(null);
-    setMediaUrl('');
-    const value = url.trim();
-    if (!value) {
-      setError('Paste a link first.');
-      return;
-    }
-    let parsed: URL;
+    clearCurrentMedia();
     try {
-      parsed = new URL(value);
-      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') throw new Error('protocol');
-    } catch {
-      setError('Enter a valid public http:// or https:// link.');
+      const result = parseMediaLink(url);
+      setParsed(result);
+      if (result.kind === 'platform') {
+        setStatus(result.platform + ' link recognized. Only official embeds or platform pages are used; restricted streams are not extracted.');
+      } else if (result.mediaKind === 'unknown') {
+        setStatus('This is a webpage or an unrecognized media URL, not a confirmed direct media file. Open the source page or use a direct media-file URL.');
+      } else {
+        setMediaUrl(result.originalUrl);
+        setStatus('Direct ' + result.mediaKind + ' link detected. Playback and saving depend on the source server.');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'The URL could not be checked.');
+    }
+  }
+
+  function loadLocalFile(selected: File) {
+    setError('');
+    setStatus('');
+    clearCurrentMedia();
+    if (!isAllowedLocalMedia(selected, MAX_FILE_BYTES)) {
+      setError('Choose a valid audio or video file smaller than 1 GB. The file stays on this device.');
       return;
     }
-    const detected = getPlatform(value);
-    if (detected) {
-      setPlatform(detected);
-      setStatus(detected.name + ' link detected. Preview is provided by the platform where an embed is available.');
-      return;
-    }
-    const ext = getExtension(value);
-    setMediaKind(['mp3', 'wav', 'm4a', 'aac', 'ogg', 'flac'].includes(ext) ? 'audio' : 'video');
-    setMediaUrl(value);
-    setStatus('Direct link loaded. Playback and download depend on the source exposing a browser-compatible media file.');
+    const objectUrl = URL.createObjectURL(selected);
+    objectUrlRef.current = objectUrl;
+    setFile(selected);
+    setParsed(null);
+    setMediaUrl(objectUrl);
+    setMode('file');
+    setStatus('Local file ready. It is previewed on this device and is not uploaded.');
   }
 
   function chooseFile(event: React.ChangeEvent<HTMLInputElement>) {
     const selected = event.target.files?.[0];
-    if (!selected) return;
-    setFile(selected);
-    setUrl('');
-    setPlatform(null);
-    setMediaKind(selected.type.startsWith('audio/') ? 'audio' : 'video');
-    setMediaUrl(URL.createObjectURL(selected));
-    setError('');
-    setStatus('Local file ready for preview and original-file download.');
+    if (selected) loadLocalFile(selected);
+    event.target.value = '';
   }
 
   async function downloadMedia() {
-    if (!mediaUrl) return;
+    if (!mediaUrl || busy) return;
     setBusy(true);
     setError('');
-    const filename = file?.name || decodeURIComponent(new URL(mediaUrl).pathname.split('/').pop() || (isAudio ? 'audio-file' : 'video-file'));
+    setProgress(0);
+    const controller = new AbortController();
+    abortRef.current = controller;
     try {
+      const fallback = mediaKind === 'audio' ? 'audio-file' : 'video-file';
+      const filename = file?.name || safeFilename(mediaUrl, fallback);
+      let blob: Blob;
       if (mediaUrl.startsWith('blob:')) {
-        const a = document.createElement('a');
-        a.href = mediaUrl;
-        a.download = filename;
-        a.click();
-        setStatus('Download started.');
+        if (!file) throw new Error('The selected local file is no longer available. Select it again.');
+        blob = file;
       } else {
-        const response = await fetch(mediaUrl, { mode: 'cors' });
-        if (!response.ok) throw new Error('The host returned ' + response.status);
-        const blob = await response.blob();
-        const objectUrl = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = objectUrl;
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30000);
-        setStatus('Download started.');
+        const response = await fetch(mediaUrl, { mode: 'cors', signal: controller.signal });
+        if (!response.ok) throw new Error('The source server returned HTTP ' + response.status + '.');
+        const contentType = response.headers.get('content-type') || '';
+        if (contentType.includes('text/html')) throw new Error('The source returned a webpage instead of a media file.');
+        const total = Number(response.headers.get('content-length') || 0);
+        if (total > MAX_FILE_BYTES) throw new Error('The media file is larger than the 1 GB browser-download limit.');
+        if (!response.body) {
+          blob = await response.blob();
+          setProgress(100);
+        } else {
+          const reader = response.body.getReader();
+          const chunks: Uint8Array[] = [];
+          let received = 0;
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (value) {
+              received += value.byteLength;
+              if (received > MAX_FILE_BYTES) {
+                await reader.cancel();
+                throw new Error('The media file exceeded the 1 GB browser-download limit.');
+              }
+              chunks.push(value);
+              if (total > 0) setProgress(Math.min(99, Math.round((received / total) * 100)));
+            }
+          }
+          blob = new Blob(chunks, { type: contentType || file?.type || 'application/octet-stream' });
+          setProgress(100);
+        }
       }
-    } catch {
-      setError('This host blocks browser downloads or cross-origin access. Open the source link and use its official download option if available.');
-      window.open(mediaUrl, '_blank', 'noopener,noreferrer');
+      const downloadUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = downloadUrl;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 30000);
+      setStatus('Download started: ' + filename);
+      setActivity(items => [{ id: Date.now(), name: filename, detail: formatBytes(blob.size) + ' • Downloaded', time: new Date().toLocaleTimeString() }, ...items].slice(0, 8));
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        setStatus('Download cancelled.');
+      } else {
+        setError((err instanceof Error ? err.message : 'Download failed.') + ' If the source blocks browser access, open its official page and use its permitted download option.');
+      }
     } finally {
       setBusy(false);
+      abortRef.current = null;
     }
   }
+
+  function cancelDownload() {
+    abortRef.current?.abort();
+  }
+
+  function onMediaMetadata(event: React.SyntheticEvent<HTMLVideoElement | HTMLAudioElement>) {
+    const element = event.currentTarget;
+    const video = element instanceof HTMLVideoElement;
+    setMediaInfo({
+      duration: Number.isFinite(element.duration) ? element.duration : undefined,
+      width: video ? element.videoWidth || undefined : undefined,
+      height: video ? element.videoHeight || undefined : undefined
+    });
+  }
+
+  const platform = parsed?.kind === 'platform' ? parsed : null;
+  const isUnknownLink = parsed?.kind === 'direct' && parsed.mediaKind === 'unknown';
 
   return (
     <main className="shell">
       <header className="topbar">
-        <a className="brand" href="#top"><span className="brand-mark"><Download size={20} /></span> OpenMedia <span className="brand-light">Downloader</span></a>
-        <span className="free-pill"><span /> FREE TO USE</span>
+        <a className="brand" href="#top"><span className="brand-mark"><Download size={20} /></span> All-in-One <span className="brand-light">Downloader</span></a>
+        <span className="free-pill"><span /> LOCAL-FIRST</span>
       </header>
 
       <section className="hero" id="top">
-        <div className="eyebrow"><ShieldCheck size={15} /> FREE • DIRECT PREVIEW • MP4 / MP3</div>
-        <h1>Save media.<br /><span>Your way.</span></h1>
-        <p className="hero-copy">Preview and download direct video or audio files, or open supported public platform links. Use media you own or have permission to save.</p>
+        <div className="eyebrow"><ShieldCheck size={15} /> MEDIA TOOLKIT • LOCAL PRIVACY • DIRECT MEDIA</div>
+        <h1>One workspace.<br /><span>All your media.</span></h1>
+        <p className="hero-copy">Preview and save direct media, inspect files, and use authorized sources. Local files stay on your device. Cloud processing will remain optional and will be enabled only after its secure backend is deployed.</p>
 
-        <div className="download-panel">
+        <div className="download-panel" onDragOver={event => { event.preventDefault(); setDragging(true); }} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragging(false); }} onDrop={event => { event.preventDefault(); setDragging(false); const dropped = event.dataTransfer.files?.[0]; if (dropped) loadLocalFile(dropped); }}>
           <div className="tabs">
             <button className={mode === 'url' ? 'tab active' : 'tab'} onClick={() => setMode('url')}><Link2 size={16} /> Paste link</button>
             <button className={mode === 'file' ? 'tab active' : 'tab'} onClick={() => { setMode('file'); fileRef.current?.click(); }}><Upload size={16} /> Local file</button>
@@ -155,58 +198,81 @@ function App() {
 
           {mode === 'url' ? (
             <div className="url-row">
-              <div className="url-input"><Link2 size={18} /><input value={url} onChange={e => setUrl(e.target.value)} onKeyDown={e => e.key === 'Enter' && inspectUrl()} placeholder="Paste a direct MP4, WebM, MP3 or public post URL…" aria-label="Media URL" /></div>
-              <button className="primary" onClick={inspectUrl}><Play size={16} fill="currentColor" /> Preview</button>
+              <div className="url-input"><Link2 size={18} /><input value={url} onChange={event => setUrl(event.target.value)} onKeyDown={event => event.key === 'Enter' && inspectUrl()} placeholder="Paste a direct MP4, WebM, MP3 or public page URL…" aria-label="Media URL" /></div>
+              <button className="primary" onClick={inspectUrl}><Play size={16} fill="currentColor" /> Inspect link</button>
             </div>
           ) : (
-            <div className="file-prompt" onClick={() => fileRef.current?.click()}>
+            <div className={'file-prompt' + (dragging ? ' dragging' : '')} onClick={() => fileRef.current?.click()}>
               <Upload size={20} />
-              <span>{file ? file.name : 'Choose a video or audio file from your device'}</span>
-              <small>MP4, WebM, MOV, MP3, WAV, M4A and more</small>
+              <span>{file ? file.name : 'Choose or drop an audio/video file here'}</span>
+              <small>Audio/video files • up to 1 GB • processed locally</small>
             </div>
           )}
-          <input ref={fileRef} className="hidden" type="file" accept="video/*,audio/*,.mp3,.mp4,.webm,.mov,.m4a,.wav" onChange={chooseFile} />
+          <input ref={fileRef} className="hidden" type="file" accept="video/*,audio/*" onChange={chooseFile} />
 
           {error && <div className="message error"><AlertCircle size={16} />{error}</div>}
           {status && <div className="message"><CheckCircle2 size={16} />{status}</div>}
 
           {platform && (
             <div className="preview-card">
-              <div className="preview-heading"><span>PLATFORM PREVIEW</span><span className="source-tag">{platform.name}</span></div>
+              <div className="preview-heading"><span>PLATFORM LINK</span><span className="source-tag">{platform.platform}</span></div>
               {platform.previewUrl ? (
-                <iframe className="embed-frame" src={platform.previewUrl} title={platform.name + ' preview'} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowFullScreen />
+                <iframe className="embed-frame" src={platform.previewUrl} title={platform.platform + ' preview'} referrerPolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowFullScreen />
               ) : (
-                <div className="platform-card">
-                  <p>Open this post in the platform's official player. Embedded playback availability varies by post and platform.</p>
-                  <a href={platform.originalUrl} target="_blank" rel="noreferrer"><ExternalLink size={16} /> Open {platform.name}</a>
-                </div>
+                <div className="platform-card"><p>Use the platform's official page. Embed availability depends on the post and provider.</p><a href={platform.originalUrl} target="_blank" rel="noopener noreferrer"><ExternalLink size={16} /> Open {platform.platform}</a></div>
               )}
-              <p className="fine-print">This link is recognized for preview/navigation only. The app does not extract restricted platform streams or bypass login, DRM, paywalls or download controls.</p>
+              <p className="fine-print">Recognition and approved preview only. No restricted stream extraction, scraping, DRM bypass, login bypass or paywall bypass.</p>
             </div>
           )}
 
-          {mediaUrl && !platform && (
+          {isUnknownLink && (
             <div className="preview-card">
-              <div className="preview-heading"><span>MEDIA PREVIEW</span><span className="source-tag">{isAudio ? 'AUDIO' : 'VIDEO'}</span></div>
-              {isAudio ? <audio className="media-player" controls src={mediaUrl} /> : <video className="video-player" controls playsInline src={mediaUrl} />}
-              <div className="action-row">
-                <button className="primary" onClick={downloadMedia} disabled={busy}><Download size={17} /> {busy ? 'Preparing…' : 'Download original'}</button>
-                <span className="format-hint">{file ? 'Local file • original format' : 'Direct source • original format'}</span>
+              <div className="preview-heading"><span>WEBPAGE / UNKNOWN SOURCE</span><span className="source-tag">NOT A MEDIA FILE</span></div>
+              <div className="platform-card"><p>This address does not end in a recognized media extension. The app will not pretend it is a playable video.</p><a href={parsed.originalUrl} target="_blank" rel="noopener noreferrer"><ExternalLink size={16} /> Open source page</a></div>
+            </div>
+          )}
+
+          {mediaUrl && !platform && !isUnknownLink && (
+            <div className="preview-card">
+              <div className="preview-heading"><span>MEDIA PREVIEW</span><span className="source-tag">{mediaKind.toUpperCase()}</span></div>
+              {mediaKind === 'audio'
+                ? <audio className="media-player" controls preload="metadata" src={mediaUrl} onLoadedMetadata={onMediaMetadata} onError={() => setError('The audio could not be played. The source may be blocked or use an unsupported codec.')} />
+                : <video className="video-player" controls playsInline preload="metadata" src={mediaUrl} onLoadedMetadata={onMediaMetadata} onError={() => setError('The video could not be played. The source may be blocked or use an unsupported codec.')} />}
+              <div className="metadata-row">
+                {file && <span><HardDrive size={13} /> {formatBytes(file.size)}</span>}
+                {mediaInfo.duration !== undefined && <span><Clock size={13} /> {Math.floor(mediaInfo.duration / 60)}:{String(Math.floor(mediaInfo.duration % 60)).padStart(2, '0')}</span>}
+                {mediaInfo.width && mediaInfo.height && <span><FileVideo size={13} /> {mediaInfo.width} × {mediaInfo.height}</span>}
+                {file && <span><ShieldCheck size={13} /> Device only</span>}
               </div>
-              <p className="fine-print">The app saves the source file; it does not invent missing resolutions or convert video to MP3. If the source blocks browser access, use its official download route.</p>
+              <div className="action-row">
+                <button className="primary" onClick={downloadMedia} disabled={busy}><Download size={17} /> {busy ? 'Downloading…' : 'Download original'}</button>
+                {busy && <button className="secondary" onClick={cancelDownload}><X size={15} /> Cancel</button>}
+                <span className="format-hint">{file ? 'Local file • original bytes' : 'Direct source • original format'}</span>
+              </div>
+              {busy && <div className="progress-track"><div className="progress-fill" style={{ width: progress + '%' }} /></div>}
+              <p className="fine-print">Original file only. No quality upscaling or format conversion is claimed here. Browser downloads require source CORS/access permission.</p>
             </div>
           )}
         </div>
 
-        <div className="supported"><span>LINK TYPES</span>{['MP4 / WebM', 'MP3 / WAV', 'YouTube preview', 'Instagram', 'Facebook', 'TikTok', 'X', 'Vimeo', 'Dailymotion'].map(item => <span className="support-chip" key={item}>{item}</span>)}</div>
+        <div className="supported"><span>CAPABILITIES</span>{['Direct MP4 / WebM', 'MP3 / WAV', 'Local preview', 'Original download', 'Approved embeds', 'No account'].map(item => <span className="support-chip" key={item}>{item}</span>)}</div>
       </section>
 
       <section className="features">
-        <div><div className="feature-icon"><Play size={19} /></div><h3>Direct preview</h3><p>Preview browser-compatible video and audio links before saving.</p></div>
-        <div><div className="feature-icon"><FileVideo size={19} /></div><h3>Original video</h3><p>Download MP4, WebM and other media files when the source permits access.</p></div>
-        <div><div className="feature-icon"><Music2 size={19} /></div><h3>Original audio</h3><p>Preview and save MP3 and other browser-supported audio files.</p></div>
+        <div><div className="feature-icon"><Play size={19} /></div><h3>Preview and inspect</h3><p>Check browser-compatible media and view duration, dimensions and file size when available.</p></div>
+        <div><div className="feature-icon"><FileVideo size={19} /></div><h3>Original downloads</h3><p>Save files when the source exposes a media stream and permits browser access.</p></div>
+        <div><div className="feature-icon"><ShieldCheck size={19} /></div><h3>Privacy by default</h3><p>Local files are processed on-device in this version. No upload or account is required.</p></div>
       </section>
-      <footer><p>Use only for media you own or have permission to download. Not every webpage exposes a media file. Resolution and format depend on the source. No DRM, paywall, login or platform restriction bypass.</p><span>OPENMEDIA • FREE WEB TOOL</span></footer>
+
+      <section className="privacy-panel">
+        <div><Globe2 size={18} /><strong>Processing modes</strong></div>
+        <p><b>Local:</b> Available now for file preview and original downloads. Files remain in your browser.</p>
+        <p><b>Cloud:</b> Planned as an opt-in mode. It will not be shown as available until a secured API, storage cleanup and consent flow are deployed and tested.</p>
+      </section>
+
+      {activity.length > 0 && <section className="activity-panel"><h3>Recent activity</h3>{activity.map(item => <div className="activity-item" key={item.id}><FileAudio size={16} /><span>{item.name}<small>{item.detail} • {item.time}</small></span></div>)}</section>}
+
+      <footer><p>Use only for media you own or are authorized to download. Not every webpage exposes a media file. Provider terms, source permissions, CORS and supported codecs apply. No DRM, login, paywall or platform restriction bypass.</p><span>ALL-IN-ONE DOWNLOADER</span></footer>
     </main>
   );
 }

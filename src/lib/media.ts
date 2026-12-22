@@ -115,3 +115,15 @@ export function isAllowedLocalMedia(file: File, maxBytes = 512 * 1024 * 1024): b
   const extension = file.name.split('.').pop()?.toLowerCase() ?? '';
   return audioExtensions.has(extension) || videoExtensions.has(extension);
 }
+
+/** Parse seconds, MM:SS, or HH:MM:SS into a finite non-negative time. */
+export function parseTimeInput(raw: string): number | undefined {
+  const value = raw.trim();
+  if (!value) return undefined;
+  const parts = value.split(':');
+  if (parts.length > 3 || parts.some(part => !/^\\d+(?:\\.\\d+)?$/.test(part))) throw new Error('Time must use seconds, MM:SS, or HH:MM:SS.');
+  if (parts.length > 1 && parts.slice(1).some(part => Number(part) >= 60)) throw new Error('Minutes and seconds after the first field must be less than 60.');
+  const seconds = parts.reduce((total, part) => total * 60 + Number(part), 0);
+  if (!Number.isFinite(seconds) || seconds < 0) throw new Error('Time must be a finite non-negative value.');
+  return seconds;
+}

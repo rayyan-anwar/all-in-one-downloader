@@ -135,7 +135,13 @@ function App() {
               if (total > 0) setProgress(Math.min(99, Math.round((received / total) * 100)));
             }
           }
-          blob = new Blob(chunks, { type: contentType || file?.type || 'application/octet-stream' });
+          const merged = new Uint8Array(received);
+          let offset = 0;
+          for (const chunk of chunks) {
+            merged.set(chunk, offset);
+            offset += chunk.byteLength;
+          }
+          blob = new Blob([merged.buffer], { type: contentType || file?.type || 'application/octet-stream' });
           setProgress(100);
         }
       }

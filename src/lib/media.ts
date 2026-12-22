@@ -40,7 +40,7 @@ export function parseMediaLink(raw: string): ParsedMediaLink {
   }
   if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Only public HTTP and HTTPS links are supported.');
   if (url.username || url.password) throw new Error('Links containing embedded usernames or passwords are not accepted.');
-  if (!url.hostname || url.hostname === 'localhost' || url.hostname.endsWith('.localhost')) {
+  if (!url.hostname || url.hostname === 'localhost' || url.hostname.endsWith('.localhost') || url.hostname.endsWith('.local') || isPrivateNetworkHost(url.hostname)) {
     throw new Error('A public website address is required.');
   }
 
@@ -92,7 +92,20 @@ export function formatBytes(bytes: number): string {
   return value.toFixed(value >= 100 ? 0 : 1) + ' ' + units[unit];
 }
 
-export function isAllowedLocalMedia(file: File, maxBytes = 1024 * 1024 * 1024): boolean {
+function isPrivateNetworkHost(host: string): boolean {
+  const value = host.toLowerCase().replace(/^\\[|\\]$/g, '');
+  if (value === '::' || value === '::1' || value.startsWith('fc') || value.startsWith('fd') || value.startsWith('fe80:')) return true;
+  const parts = value.split('.');
+  if (parts.length !== 4 || !parts.every(part => /^\\d{1,3}$/.test(part) && Number(part) <= 255)) return false;
+  const [a, b] = parts.map(Number);
+  return a === 0 || a === 10 || a === 127 || a >= 224 ||
+    (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+}
+
+export function isAllowedLocalMedia(file: File, maxBytes = 512 * 1024 * 1024): boolean {
   if (file.size <= 0 || file.size > maxBytes) return false;
-  return file.type.startsWith('audio/') || file.type.startsWith('video/');
+  if (file.type.startsWith('audio/') || file.type.startsWith('video/')) return true;
+  const extension = file.name.split('.').pop()?.toLowerCase() ?? '';
+  return audioExtensions.has(extension) || videoExtensions.has(extension);
 }

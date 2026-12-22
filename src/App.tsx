@@ -10,6 +10,47 @@ import { convertMedia, type OutputFormat, type OutputQuality, type AudioBitrate 
 type Activity = { id: number; name: string; detail: string; time: string };
 const MAX_FILE_BYTES = 512 * 1024 * 1024;
 
+async function readResponseBlob(response: Response, maxBytes: number, onProgress?: (value: number) => void): Promise<Blob> {
+  const contentLength = Number(response.headers.get('content-length') || 0);
+  if (contentLength > maxBytes) throw new Error('The source file exceeds the browser processing size limit.');
+  const contentType = response.headers.get('content-type') || 'application/octet-stream';
+  if (!response.body) {
+    const blob = await response.blob();
+    if (blob.size > maxBytes) throw new Error('The source file exceeds the browser processing size limit.');
+    onProgress?.(100);
+    return blob;
+  }
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let received = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      received += value.byteLength;
+      if (received > maxBytes) {
+        await reader.cancel();
+        throw new Error('The source file exceeded the browser processing size limit.');
+      }
+      chunks.push(value);
+      if (contentLength > 0) onProgress?.(Math.min(99, Math.round(received / contentLength * 100)));
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const merged = new Uint8Array(received);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  onProgress?.(100);
+  return new Blob([merged.buffer], { type: contentType });
+}
+
 function App() {
   const [url, setUrl] = useState('');
   const [parsed, setParsed] = useState<ParsedMediaLink | null>(null);
@@ -123,35 +164,7 @@ function App() {
         if (contentType.includes('text/html')) throw new Error('The source returned a webpage instead of a media file.');
         const total = Number(response.headers.get('content-length') || 0);
         if (total > MAX_FILE_BYTES) throw new Error('The media file is larger than the 512 MB browser-download limit.');
-        if (!response.body) {
-          blob = await response.blob();
-          setProgress(100);
-        } else {
-          const reader = response.body.getReader();
-          const chunks: Uint8Array[] = [];
-          let received = 0;
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            if (value) {
-              received += value.byteLength;
-              if (received > MAX_FILE_BYTES) {
-                await reader.cancel();
-                throw new Error('The media file exceeded the 512 MB browser-download limit.');
-              }
-              chunks.push(value);
-              if (total > 0) setProgress(Math.min(99, Math.round((received / total) * 100)));
-            }
-          }
-          const merged = new Uint8Array(received);
-          let offset = 0;
-          for (const chunk of chunks) {
-            merged.set(chunk, offset);
-            offset += chunk.byteLength;
-          }
-          blob = new Blob([merged.buffer], { type: contentType || file?.type || 'application/octet-stream' });
-          setProgress(100);
-        }
+        blob = await readResponseBlob(response, MAX_FILE_BYTES, setProgress);
       }
       const downloadUrl = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
@@ -190,10 +203,7 @@ function App() {
         if (!response.ok) throw new Error('The source server returned HTTP ' + response.status + '.');
         const contentType = response.headers.get('content-type') || '';
         if (contentType.includes('text/html')) throw new Error('The source returned a webpage, not a media file.');
-        const length = Number(response.headers.get('content-length') || 0);
-        if (length > 256 * 1024 * 1024) throw new Error('Browser conversion is limited to source files under 256 MB.');
-        sourceBlob = await response.blob();
-        if (sourceBlob.size > 256 * 1024 * 1024) throw new Error('Browser conversion is limited to source files under 256 MB.');
+        sourceBlob = await readResponseBlob(response, 256 * 1024 * 1024);
       }
       const sourceFile = new File([sourceBlob], sourceName, { type: sourceBlob.type || file?.type || 'application/octet-stream' });
       const result = await convertMedia(sourceFile, outputFormat, outputQuality, audioBitrate, setConversionProgress);

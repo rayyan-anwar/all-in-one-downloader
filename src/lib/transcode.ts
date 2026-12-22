@@ -4,6 +4,8 @@ import { toBlobURL } from '@ffmpeg/util';
 export type OutputFormat = 'mp4' | 'webm' | 'mp3' | 'm4a' | 'wav' | 'gif';
 export type OutputQuality = 'original' | '144' | '240' | '360' | '480' | '720' | '1080';
 export type AudioBitrate = '64' | '128' | '192' | '256' | '320';
+export type CompressionPreset = 'balanced' | 'smaller' | 'higher';
+export type TrimOptions = { startSeconds?: number; endSeconds?: number; compression?: CompressionPreset };
 
 let ffmpegInstance: FFmpeg | null = null;
 let loading: Promise<FFmpeg> | null = null;
@@ -51,21 +53,30 @@ export function buildConversionArgs(
   outputName: string,
   format: OutputFormat,
   quality: OutputQuality,
-  audioBitrate: AudioBitrate
+  audioBitrate: AudioBitrate,
+  options: TrimOptions = {}
 ): string[] {
-  const args = ['-y', '-i', inputName];
+  const start = options.startSeconds ?? 0;
+  const end = options.endSeconds;
+  if (!Number.isFinite(start) || start < 0) throw new Error('Trim start must be a valid non-negative time.');
+  if (end !== undefined && (!Number.isFinite(end) || end <= start)) throw new Error('Trim end must be later than trim start.');
+  const args = ['-y'];
+  if (start > 0) args.push('-ss', String(start));
+  args.push('-i', inputName);
+  if (end !== undefined) args.push('-t', String(end - start));
+  const crf = options.compression === 'smaller' ? '30' : options.compression === 'higher' ? '19' : '23';
 
   if (format === 'mp3') args.push('-map', '0:a:0', '-vn', '-c:a', 'libmp3lame', '-b:a', audioBitrate + 'k');
   if (format === 'm4a') args.push('-map', '0:a:0', '-vn', '-c:a', 'aac', '-b:a', audioBitrate + 'k', '-f', 'ipod');
   if (format === 'wav') args.push('-map', '0:a:0', '-vn', '-c:a', 'pcm_s16le');
   if (format === 'mp4') {
-    args.push('-map', '0:v:0?', '-map', '0:a:0?', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '23', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', audioBitrate + 'k', '-movflags', '+faststart');
+    args.push('-map', '0:v:0?', '-map', '0:a:0?', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', crf, '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', audioBitrate + 'k', '-movflags', '+faststart');
   }
   if (format === 'gif') {
     args.push('-map', '0:v:0', '-an', '-vf', quality === 'original' ? 'fps=12,scale=min(480\\,iw):-1:flags=lanczos' : 'fps=12,scale=-2:min(ih\\,' + quality + '):flags=lanczos', '-loop', '0');
   }
   if (format === 'webm') {
-    args.push('-map', '0:v:0?', '-map', '0:a:0?', '-c:v', 'libvpx', '-deadline', 'realtime', '-cpu-used', '8', '-crf', '32', '-b:v', '0', '-c:a', 'libopus', '-b:a', audioBitrate + 'k');
+    args.push('-map', '0:v:0?', '-map', '0:a:0?', '-c:v', 'libvpx', '-deadline', 'realtime', '-cpu-used', '8', '-crf', options.compression === 'smaller' ? '38' : options.compression === 'higher' ? '26' : '32', '-b:v', '0', '-c:a', 'libopus', '-b:a', audioBitrate + 'k');
   }
   if ((format === 'mp4' || format === 'webm') && quality !== 'original') {
     args.push('-vf', 'scale=-2:min(ih\\,' + quality + ')');
@@ -103,7 +114,8 @@ async function performConversion(
   format: OutputFormat,
   quality: OutputQuality,
   audioBitrate: AudioBitrate,
-  onProgress: (value: number) => void
+  onProgress: (value: number) => void,
+  options: TrimOptions = {}
 ): Promise<Blob> {
   if (input.size <= 0 || input.size > 256 * 1024 * 1024) {
     throw new Error('For browser conversion, choose a media file larger than 0 bytes and no larger than 256 MB.');
@@ -119,7 +131,7 @@ async function performConversion(
 
   try {
     await ffmpeg.writeFile(inputName, new Uint8Array(await input.arrayBuffer()));
-    const exitCode = await ffmpeg.exec(buildConversionArgs(inputName, outputName, format, quality, audioBitrate));
+    const exitCode = await ffmpeg.exec(buildConversionArgs(inputName, outputName, format, quality, audioBitrate, options));
     if (exitCode !== 0) throw new Error('The selected conversion could not be completed. Check that the source contains the required audio or video stream.');
     const data = await ffmpeg.readFile(outputName);
     if (typeof data === 'string') throw new Error('The conversion engine returned an invalid output file.');
@@ -139,9 +151,10 @@ export function convertMedia(
   format: OutputFormat,
   quality: OutputQuality,
   audioBitrate: AudioBitrate,
-  onProgress: (value: number) => void
+  onProgress: (value: number) => void,
+  options: TrimOptions = {}
 ): Promise<Blob> {
-  const conversion = conversionTail.then(() => performConversion(input, format, quality, audioBitrate, onProgress));
+  const conversion = conversionTail.then(() => performConversion(input, format, quality, audioBitrate, onProgress, options));
   conversionTail = conversion.then(() => undefined, () => undefined);
   return conversion;
 }

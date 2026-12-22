@@ -4,7 +4,7 @@ import {
   Upload, ExternalLink, CheckCircle2, FileAudio, X, Clock, HardDrive,
   Globe2, LoaderCircle
 } from 'lucide-react';
-import { formatBytes, isAllowedLocalMedia, isAudioMediaFile, parseMediaLink, safeFilename, type ParsedMediaLink } from './lib/media';
+import { formatBytes, isAllowedLocalMedia, isAudioMediaFile, parseMediaLink, safeFilename, parseTimeInput, type ParsedMediaLink } from './lib/media';
 import { convertMedia, type OutputFormat, type OutputQuality, type AudioBitrate, type CompressionPreset } from './lib/transcode';
 import { loadActivity, saveActivity, type Activity } from './lib/activity';
 
@@ -74,6 +74,7 @@ function App() {
   const [batchFiles, setBatchFiles] = useState<File[]>([]);
   const [batchBusy, setBatchBusy] = useState(false);
   const [batchProgress, setBatchProgress] = useState(0);
+  const [batchFailedFiles, setBatchFailedFiles] = useState<File[]>([]);
   const batchInputRef = useRef<HTMLInputElement>(null);
   const [mode, setMode] = useState<'url' | 'file'>('url');
   const fileRef = useRef<HTMLInputElement>(null);
@@ -217,17 +218,10 @@ function App() {
         sourceBlob = await readResponseBlob(response, 256 * 1024 * 1024);
       }
       const sourceFile = new File([sourceBlob], sourceName, { type: sourceBlob.type || file?.type || 'application/octet-stream' });
-      const parseTime = (value: string, label: string): number | undefined => {
-        if (!value.trim()) return undefined;
-        const parts = value.trim().split(':');
-        if (parts.length > 3 || parts.some(part => !/^\d+(?:\.\d+)?$/.test(part))) throw new Error(label + ' must use seconds or HH:MM:SS.');
-        const seconds = parts.reduce((total, part) => total * 60 + Number(part), 0);
-        if (!Number.isFinite(seconds) || seconds < 0) throw new Error(label + ' is invalid.');
-        return seconds;
-      };
-      const startSeconds = parseTime(trimStart, 'Trim start') ?? 0;
-      const endSeconds = parseTime(trimEnd, 'Trim end');
+      const startSeconds = parseTimeInput(trimStart) ?? 0;
+      const endSeconds = parseTimeInput(trimEnd);
       if (endSeconds !== undefined && endSeconds <= startSeconds) throw new Error('Trim end must be later than trim start.');
+      if (mediaInfo.duration !== undefined && startSeconds >= mediaInfo.duration) throw new Error('Trim start must be before the media duration.');
       if (mediaInfo.duration !== undefined && endSeconds !== undefined && endSeconds > mediaInfo.duration) throw new Error('Trim end cannot exceed the media duration.');
       const result = await convertMedia(sourceFile, outputFormat, outputQuality, audioBitrate, setConversionProgress, { startSeconds, endSeconds, compression });
       const baseName = sourceName.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 100) || 'media';
@@ -265,6 +259,18 @@ function App() {
     setError('');
     const completed: string[] = [];
     const failed: string[] = [];
+    const failedFiles: File[] = [];
+    let batchStart: number | undefined;
+    let batchEnd: number | undefined;
+    try {
+      batchStart = parseTimeInput(trimStart) ?? 0;
+      batchEnd = parseTimeInput(trimEnd);
+      if (batchEnd !== undefined && batchEnd <= batchStart) throw new Error('Trim end must be later than trim start.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Invalid batch trim range.');
+      setBatchBusy(false);
+      return;
+    }
     for (let index = 0; index < batchFiles.length; index += 1) {
       const item = batchFiles[index];
       try {
@@ -281,7 +287,7 @@ function App() {
         window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 30000);
         completed.push(filename);
       } catch (err) {
-        failed.push(item.name + ': ' + (err instanceof Error ? err.message : 'conversion failed'));
+        failedFiles.push(item);\n        failed.push(item.name + ': ' + (err instanceof Error ? err.message : 'conversion failed'));
       }
     }
     setActivity(items => [...completed.map(name => ({ id: Date.now() + Math.random(), name, detail: 'Batch converted', time: new Date().toLocaleTimeString() })), ...items].slice(0, 8));

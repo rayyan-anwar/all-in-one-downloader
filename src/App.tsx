@@ -34,7 +34,7 @@ function App() {
 
   const mediaKind = useMemo(() => {
     if (file?.type.startsWith('audio/')) return 'audio';
-    if (file && /\\.(mp3|wav|m4a|aac|ogg|oga|flac|opus)$/i.test(file.name)) return 'audio';
+    if (file && /\.(mp3|wav|m4a|aac|ogg|oga|flac|opus)$/i.test(file.name)) return 'audio';
     if (parsed?.kind === 'direct' && parsed.mediaKind === 'audio') return 'audio';
     return 'video';
   }, [file, parsed]);
@@ -65,6 +65,7 @@ function App() {
     try {
       const result = parseMediaLink(url);
       setParsed(result);
+      setOutputFormat(result.kind === 'direct' && result.mediaKind === 'audio' ? 'mp3' : 'mp4');
       if (result.kind === 'platform') {
         setStatus(result.platform + ' link recognized. Only official embeds or platform pages are used; restricted streams are not extracted.');
       } else if (result.mediaKind === 'unknown') {
@@ -89,7 +90,7 @@ function App() {
     const objectUrl = URL.createObjectURL(selected);
     objectUrlRef.current = objectUrl;
     setFile(selected);
-    setOutputFormat(selected.type.startsWith('audio/') || /\\.(mp3|wav|m4a|aac|ogg|oga|flac|opus)$/i.test(selected.name) ? 'mp3' : 'mp4');
+    setOutputFormat(selected.type.startsWith('audio/') || /\.(mp3|wav|m4a|aac|ogg|oga|flac|opus)$/i.test(selected.name) ? 'mp3' : 'mp4');
     setParsed(null);
     setMediaUrl(objectUrl);
     setMode('file');
@@ -197,7 +198,7 @@ function App() {
       }
       const sourceFile = new File([sourceBlob], sourceName, { type: sourceBlob.type || file?.type || 'application/octet-stream' });
       const result = await convertMedia(sourceFile, outputFormat, outputQuality, audioBitrate, setConversionProgress);
-      const baseName = sourceName.replace(/\\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 100) || 'media';
+      const baseName = sourceName.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 100) || 'media';
       const filename = baseName + '.' + outputFormat;
       const downloadUrl = URL.createObjectURL(result);
       const anchor = document.createElement('a');
@@ -260,7 +261,7 @@ function App() {
             <div className={'file-prompt' + (dragging ? ' dragging' : '')} onClick={() => fileRef.current?.click()}>
               <Upload size={20} />
               <span>{file ? file.name : 'Choose or drop an audio/video file here'}</span>
-              <small>Audio/video files • up to 1 GB • processed locally</small>
+              <small>Audio/video files • up to 512 MB • processed locally</small>
             </div>
           )}
           <input ref={fileRef} className="hidden" type="file" accept="video/*,audio/*" onChange={chooseFile} />

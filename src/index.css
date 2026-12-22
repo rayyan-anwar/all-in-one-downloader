@@ -559,3 +559,57 @@ footer span {
     padding: 16px;
   }
 }
+
+
+.format-selector {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 14px 0 2px;
+  border-top: 1px solid #ffffff12;
+}
+.format-selector > div {
+  display: grid;
+  gap: 6px;
+}
+.format-selector label {
+  color: #9aa9c1;
+  font-size: 10px;
+  font-weight: 700;
+}
+.format-selector select {
+  min-width: 145px;
+  padding: 9px 11px;
+  color: #e8edf6;
+  background: #0b1425;
+  border: 1px solid #34435d;
+  border-radius: 8px;
+  font-size: 11px;
+  outline: none;
+}
+.format-selector .quality-note {
+  flex-basis: 100%;
+  color: #71819b;
+  font-size: 10px;
+}
+.spin {
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+.action-row .secondary:disabled {
+  opacity: .55;
+  cursor: wait;
+}
+@media (max-width: 650px) {
+  .format-selector {
+    align-items: stretch;
+  }
+  .format-selector > div,
+  .format-selector select {
+    width: 100%;
+  }
+}

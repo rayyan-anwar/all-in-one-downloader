@@ -296,12 +296,18 @@ function App() {
                 {mediaInfo.width && mediaInfo.height && <span><FileVideo size={13} /> {mediaInfo.width} × {mediaInfo.height}</span>}
                 {file && <span><ShieldCheck size={13} /> Device only</span>}
               </div>
-              <div className="action-row">
-                <button className="primary" onClick={downloadMedia} disabled={busy}><Download size={17} /> {busy ? 'Downloading…' : 'Download original'}</button>
-                {busy && <button className="secondary" onClick={cancelDownload}><X size={15} /> Cancel</button>}
-                <span className="format-hint">{file ? 'Local file • original bytes' : 'Direct source • original format'}</span>
+              <div className="format-selector">
+                <div><label htmlFor="output-format">Save as</label><select id="output-format" value={outputFormat} onChange={event => setOutputFormat(event.target.value as OutputFormat)}><option value="mp4">MP4 video</option><option value="webm">WebM video</option><option value="mp3">MP3 audio</option><option value="m4a">M4A audio</option><option value="wav">WAV audio</option></select></div>
+                {(outputFormat === 'mp4' || outputFormat === 'webm') && <div><label htmlFor="output-quality">Video quality</label><select id="output-quality" value={outputQuality} onChange={event => setOutputQuality(event.target.value as OutputQuality)}><option value="original">Original resolution</option><option value="144">144p</option><option value="240">240p</option><option value="360">360p</option><option value="480">480p</option><option value="720">720p</option><option value="1080">1080p</option></select></div>}
+                <span className="quality-note">Actual conversion • local browser processing • no upscaling</span>
               </div>
-              {busy && <div className="progress-track"><div className="progress-fill" style={{ width: progress + '%' }} /></div>}\n              {converting && <div className="progress-track"><div className="progress-fill" style={{ width: conversionProgress + '%' }} /></div>}
+              <div className="action-row">
+                <button className="primary" onClick={downloadMedia} disabled={busy || converting}><Download size={17} /> {busy ? 'Downloading…' : 'Download original'}</button>
+                <button className="secondary" onClick={convertAndDownload} disabled={busy || converting}><LoaderCircle size={15} className={converting ? 'spin' : ''} /> {converting ? 'Converting…' : 'Convert & download'}</button>
+                {busy && <button className="secondary" onClick={cancelDownload}><X size={15} /> Cancel</button>}
+              </div>
+              {busy && <div className="progress-track"><div className="progress-fill" style={{ width: progress + '%' }} /></div>}
+              {converting && <div className="progress-track"><div className="progress-fill" style={{ width: conversionProgress + '%' }} /></div>}
               <p className="fine-print">Format conversion uses FFmpeg in your browser for supported source codecs. Conversion is limited to 256 MB and requires available device memory. Direct links must allow browser CORS access. Platform embeds are preview-only.</p>
             </div>
           )}

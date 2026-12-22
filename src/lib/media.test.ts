@@ -23,6 +23,8 @@ describe('parseMediaLink', () => {
     expect(() => parseMediaLink('http://127.0.0.1/video.mp4')).toThrow(/public website/i);
     expect(() => parseMediaLink('http://192.168.1.10/video.mp4')).toThrow(/public website/i);
     expect(() => parseMediaLink('http://printer.local/video.mp4')).toThrow(/public website/i);
+    expect(() => parseMediaLink('http://[::1]/video.mp4')).toThrow(/public website/i);
+    expect(() => parseMediaLink('http://[::ffff:127.0.0.1]/video.mp4')).toThrow(/public website/i);
   });
   it('rejects invalid protocols and credential-bearing URLs', () => {
     expect(() => parseMediaLink('javascript:alert(1)')).toThrow(/HTTP and HTTPS/i);

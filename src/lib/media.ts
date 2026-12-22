@@ -100,7 +100,7 @@ export function formatBytes(bytes: number): string {
 
 function isPrivateNetworkHost(host: string): boolean {
   const value = host.toLowerCase().replace(/^\[|\]$/g, '');
-  if (value === '::' || value === '::1' || value.startsWith('fc') || value.startsWith('fd') || value.startsWith('fe80:')) return true;
+  if (value === '::' || value === '::1' || value.startsWith('::ffff:') || value.startsWith('0:0:0:0:0:ffff:') || value.startsWith('fc') || value.startsWith('fd') || value.startsWith('fe80:')) return true;
   const parts = value.split('.');
   if (parts.length !== 4 || !parts.every(part => /^\d{1,3}$/.test(part) && Number(part) <= 255)) return false;
   const [a, b] = parts.map(Number);

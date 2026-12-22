@@ -87,6 +87,7 @@ function App() {
     const objectUrl = URL.createObjectURL(selected);
     objectUrlRef.current = objectUrl;
     setFile(selected);
+    setOutputFormat(selected.type.startsWith('audio/') ? 'mp3' : 'mp4');
     setParsed(null);
     setMediaUrl(objectUrl);
     setMode('file');
@@ -134,7 +135,7 @@ function App() {
               received += value.byteLength;
               if (received > MAX_FILE_BYTES) {
                 await reader.cancel();
-                throw new Error('The media file exceeded the 1 GB browser-download limit.');
+                throw new Error('The media file exceeded the 512 MB browser-download limit.');
               }
               chunks.push(value);
               if (total > 0) setProgress(Math.min(99, Math.round((received / total) * 100)));
@@ -297,7 +298,7 @@ function App() {
                 {file && <span><ShieldCheck size={13} /> Device only</span>}
               </div>
               <div className="format-selector">
-                <div><label htmlFor="output-format">Save as</label><select id="output-format" value={outputFormat} onChange={event => setOutputFormat(event.target.value as OutputFormat)}><option value="mp4">MP4 video</option><option value="webm">WebM video</option><option value="mp3">MP3 audio</option><option value="m4a">M4A audio</option><option value="wav">WAV audio</option></select></div>
+                <div><label htmlFor="output-format">Save as</label><select id="output-format" value={outputFormat} onChange={event => setOutputFormat(event.target.value as OutputFormat)}>{mediaKind === 'video' && <><option value="mp4">MP4 video</option><option value="webm">WebM video</option></>}<option value="mp3">MP3 audio</option><option value="m4a">M4A audio</option><option value="wav">WAV audio</option></select></div>
                 {(outputFormat === 'mp4' || outputFormat === 'webm') && <div><label htmlFor="output-quality">Video quality</label><select id="output-quality" value={outputQuality} onChange={event => setOutputQuality(event.target.value as OutputQuality)}><option value="original">Original resolution</option><option value="144">144p</option><option value="240">240p</option><option value="360">360p</option><option value="480">480p</option><option value="720">720p</option><option value="1080">1080p</option></select></div>}
                 <span className="quality-note">Actual conversion • local browser processing • no upscaling</span>
               </div>

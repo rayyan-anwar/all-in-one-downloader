@@ -5,7 +5,7 @@ import {
   Globe2, LoaderCircle
 } from 'lucide-react';
 import { formatBytes, isAllowedLocalMedia, parseMediaLink, safeFilename, type ParsedMediaLink } from './lib/media';
-import { convertMedia, type OutputFormat, type OutputQuality } from './lib/transcode';
+import { convertMedia, type OutputFormat, type OutputQuality, type AudioBitrate } from './lib/transcode';
 
 type Activity = { id: number; name: string; detail: string; time: string };
 const MAX_FILE_BYTES = 512 * 1024 * 1024;
@@ -21,6 +21,7 @@ function App() {
   const [converting, setConverting] = useState(false);
   const [outputFormat, setOutputFormat] = useState<OutputFormat>('mp4');
   const [outputQuality, setOutputQuality] = useState<OutputQuality>('original');
+  const [audioBitrate, setAudioBitrate] = useState<AudioBitrate>('192');
   const [conversionProgress, setConversionProgress] = useState(0);
   const [progress, setProgress] = useState(0);
   const [mediaInfo, setMediaInfo] = useState<{ duration?: number; width?: number; height?: number }>({});
@@ -33,6 +34,7 @@ function App() {
 
   const mediaKind = useMemo(() => {
     if (file?.type.startsWith('audio/')) return 'audio';
+    if (file && /\\.(mp3|wav|m4a|aac|ogg|oga|flac|opus)$/i.test(file.name)) return 'audio';
     if (parsed?.kind === 'direct' && parsed.mediaKind === 'audio') return 'audio';
     return 'video';
   }, [file, parsed]);
@@ -194,7 +196,7 @@ function App() {
         if (sourceBlob.size > 256 * 1024 * 1024) throw new Error('Browser conversion is limited to source files under 256 MB.');
       }
       const sourceFile = new File([sourceBlob], sourceName, { type: sourceBlob.type || file?.type || 'application/octet-stream' });
-      const result = await convertMedia(sourceFile, outputFormat, outputQuality, setConversionProgress);
+      const result = await convertMedia(sourceFile, outputFormat, outputQuality, audioBitrate, setConversionProgress);
       const baseName = sourceName.replace(/\\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 100) || 'media';
       const filename = baseName + '.' + outputFormat;
       const downloadUrl = URL.createObjectURL(result);
@@ -300,6 +302,7 @@ function App() {
               <div className="format-selector">
                 <div><label htmlFor="output-format">Save as</label><select id="output-format" value={outputFormat} onChange={event => setOutputFormat(event.target.value as OutputFormat)}>{mediaKind === 'video' && <><option value="mp4">MP4 video</option><option value="webm">WebM video</option></>}<option value="mp3">MP3 audio</option><option value="m4a">M4A audio</option><option value="wav">WAV audio</option></select></div>
                 {(outputFormat === 'mp4' || outputFormat === 'webm') && <div><label htmlFor="output-quality">Video quality</label><select id="output-quality" value={outputQuality} onChange={event => setOutputQuality(event.target.value as OutputQuality)}><option value="original">Original resolution</option><option value="144">144p</option><option value="240">240p</option><option value="360">360p</option><option value="480">480p</option><option value="720">720p</option><option value="1080">1080p</option></select></div>}
+                {(outputFormat === 'mp3' || outputFormat === 'm4a') && <div><label htmlFor="audio-bitrate">Audio bitrate</label><select id="audio-bitrate" value={audioBitrate} onChange={event => setAudioBitrate(event.target.value as AudioBitrate)}><option value="64">64 kbps</option><option value="128">128 kbps</option><option value="192">192 kbps</option><option value="256">256 kbps</option><option value="320">320 kbps</option></select></div>}
                 <span className="quality-note">Actual conversion • local browser processing • no upscaling</span>
               </div>
               <div className="action-row">

@@ -220,7 +220,7 @@ function App() {
       const parseTime = (value: string, label: string): number | undefined => {
         if (!value.trim()) return undefined;
         const parts = value.trim().split(':');
-        if (parts.length > 3 || parts.some(part => !/^\\d+(?:\\.\\d+)?$/.test(part))) throw new Error(label + ' must use seconds or HH:MM:SS.');
+        if (parts.length > 3 || parts.some(part => !/^\d+(?:\.\d+)?$/.test(part))) throw new Error(label + ' must use seconds or HH:MM:SS.');
         const seconds = parts.reduce((total, part) => total * 60 + Number(part), 0);
         if (!Number.isFinite(seconds) || seconds < 0) throw new Error(label + ' is invalid.');
         return seconds;
@@ -269,7 +269,7 @@ function App() {
       const item = batchFiles[index];
       try {
         const result = await convertMedia(item, outputFormat, outputQuality, audioBitrate, value => setBatchProgress(Math.round((index + value / 100) / batchFiles.length * 100)), { compression });
-        const baseName = item.name.replace(/\\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 100) || 'media';
+        const baseName = item.name.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 100) || 'media';
         const filename = baseName + '.' + outputFormat;
         const downloadUrl = URL.createObjectURL(result);
         const anchor = document.createElement('a');
@@ -312,7 +312,7 @@ function App() {
           return;
         }
         const link = document.createElement('a');
-        const baseName = (file?.name || 'media').replace(/\\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 80) || 'media';
+        const baseName = (file?.name || 'media').replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 80) || 'media';
         const objectUrl = URL.createObjectURL(blob);
         link.href = objectUrl;
         link.download = baseName + '-thumbnail.jpg';

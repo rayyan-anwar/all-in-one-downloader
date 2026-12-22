@@ -1,0 +1,17 @@
+[
+  {
+    "name": "Direct MP4 preview and download",
+    "covers": ["URL validation", "video preview", "CORS-enabled download"],
+    "expected": "A direct browser-accessible MP4 can be previewed and saved."
+  },
+  {
+    "name": "Local audio preview and download",
+    "covers": ["local file selection", "audio preview", "original-file download"],
+    "expected": "A selected local audio file can be played and downloaded unchanged."
+  },
+  {
+    "name": "Platform URL recognition",
+    "covers": ["YouTube embed", "platform recognition", "restriction disclosure"],
+    "expected": "Supported platform URLs are recognized without attempting restricted extraction."
+  }
+]

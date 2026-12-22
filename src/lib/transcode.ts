@@ -66,7 +66,7 @@ export async function convertMedia(
     if (format === 'm4a') args.push('-vn', '-c:a', 'aac', '-b:a', audioBitrate + 'k', '-f', 'ipod');
     if (format === 'wav') args.push('-vn', '-c:a', 'pcm_s16le');
     if (format === 'mp4') {
-      args.push('-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '23', '-c:a', 'aac', '-b:a', audioBitrate + 'k', '-movflags', '+faststart');
+      args.push('-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '23', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', audioBitrate + 'k', '-movflags', '+faststart');
     }
     if (format === 'webm') {
       args.push('-c:v', 'libvpx', '-deadline', 'realtime', '-cpu-used', '8', '-crf', '32', '-b:v', '0', '-c:a', 'libopus', '-b:a', audioBitrate + 'k');

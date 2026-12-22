@@ -15,7 +15,7 @@ A privacy-first media workspace for previewing and saving authorized direct medi
 - Select MP3/M4A audio bitrate (64, 128, 192, 256 or 320 kbps).
 - Stream direct downloads with progress, cancellation, a 512 MB safety cap and useful error handling.
 - Display available file size, duration and video dimensions.
-- Keep a small in-memory recent activity list for the current session.
+- Keep up to eight recent download/conversion records in browser local storage, with a clear-history control; media files themselves are never stored in history.
 - Reject localhost and common private-network IP ranges in pasted URLs.
 
 ## Important limitations

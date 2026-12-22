@@ -131,3 +131,7 @@ footer span { flex: 0 0 auto; color: #8292aa; font-size: 9px; letter-spacing: 1p
 .batch-heading span { color: #8192ad; font-size: 10px; }
 .batch-actions { justify-content: flex-start; margin-top: 10px; }
 .batch-actions .primary, .batch-actions .secondary { min-height: 37px; }
+
+.batch-list { max-height: 150px; overflow: auto; margin: 12px 0 0; padding: 0; list-style: none; color: #aebbd0; font-size: 10px; }
+.batch-list li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid #ffffff0c; }
+.batch-list li span { flex: 0 0 auto; color: #8192ad; }

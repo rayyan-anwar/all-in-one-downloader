@@ -76,6 +76,12 @@ function App() {
   const [batchProgress, setBatchProgress] = useState(0);
   const [batchFailedFiles, setBatchFailedFiles] = useState<File[]>([]);
   const batchInputRef = useRef<HTMLInputElement>(null);
+  const [serverBusy, setServerBusy] = useState(false);
+  const [serverProgress, setServerProgress] = useState(0);
+  const [serverJobId, setServerJobId] = useState('');
+  const [serverFormat, setServerFormat] = useState<'mp4' | 'mp3'>('mp4');
+  const [serverQuality, setServerQuality] = useState('1080');
+  const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000').replace(/\\/$/, '');
   const [mode, setMode] = useState<'url' | 'file'>('url');
   const fileRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -301,6 +307,65 @@ function App() {
     setBatchFiles(failedFiles);
   }
 
+  async function downloadWithServer() {
+    if (!platform || serverBusy) return;
+    setServerBusy(true);
+    setServerProgress(0);
+    setError('');
+    setStatus('Submitting an authorized public media download to the self-hosted backend…');
+    try {
+      const create = await fetch(API_BASE + '/api/jobs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: platform.originalUrl, format: serverFormat, quality: serverQuality })
+      });
+      const created = await create.json();
+      if (!create.ok) throw new Error(created.error || 'The backend could not start this job.');
+      setServerJobId(created.id);
+      let completed = false;
+      while (!completed) {
+        await new Promise(resolve => window.setTimeout(resolve, 1200));
+        const response = await fetch(API_BASE + '/api/jobs/' + encodeURIComponent(created.id));
+        const job = await response.json();
+        if (!response.ok) throw new Error(job.error || 'Could not read download status.');
+        if (job.total_bytes && job.downloaded_bytes) setServerProgress(Math.min(99, Math.round(job.downloaded_bytes / job.total_bytes * 100)));
+        if (job.status === 'error' || job.status === 'cancelled') throw new Error(job.error || 'The download did not complete.');
+        if (job.status === 'complete') {
+          const fileResponse = await fetch(API_BASE + '/api/jobs/' + encodeURIComponent(created.id) + '/file');
+          if (!fileResponse.ok) throw new Error('The backend completed the job but could not return the file.');
+          const blob = await fileResponse.blob();
+          const objectUrl = URL.createObjectURL(blob);
+          const anchor = document.createElement('a');
+          anchor.href = objectUrl;
+          anchor.download = job.filename || 'media.' + serverFormat;
+          document.body.appendChild(anchor);
+          anchor.click();
+          anchor.remove();
+          window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30000);
+          setServerProgress(100);
+          setStatus('Server download complete: ' + (job.filename || 'media'));
+          setActivity(items => [{ id: Date.now(), name: job.filename || 'media', detail: formatBytes(blob.size) + ' • Server download', time: new Date().toLocaleTimeString() }, ...items].slice(0, 8));
+          completed = true;
+        }
+      }
+    } catch (err) {
+      setError((err instanceof Error ? err.message : 'Server download failed.') + ' Check that the self-hosted API is running and configured.');
+    } finally {
+      setServerBusy(false);
+      setServerJobId('');
+    }
+  }
+
+  async function cancelServerDownload() {
+    if (!serverJobId) return;
+    try {
+      await fetch(API_BASE + '/api/jobs/' + encodeURIComponent(serverJobId) + '/cancel', { method: 'POST' });
+      setStatus('Cancellation requested.');
+    } catch {
+      setError('Could not send the cancellation request to the backend.');
+    }
+  }
+
   function downloadThumbnail() {
     setError('');
     const video = document.querySelector<HTMLVideoElement>('.video-player');
@@ -396,6 +461,16 @@ function App() {
               ) : (
                 <div className="platform-card"><p>Use the platform's official page. Embed availability depends on the post and provider.</p><a href={platform.originalUrl} target="_blank" rel="noopener noreferrer"><ExternalLink size={16} /> Open {platform.platform}</a></div>
               )}
+              <div className="format-selector">
+                <div><label htmlFor="server-format">Backend output</label><select id="server-format" value={serverFormat} onChange={event => setServerFormat(event.target.value as 'mp4' | 'mp3')}><option value="mp4">MP4 video</option><option value="mp3">MP3 audio</option></select></div>
+                <div><label htmlFor="server-quality">{serverFormat === 'mp4' ? 'Maximum resolution' : 'Audio bitrate'}</label><select id="server-quality" value={serverQuality} onChange={event => setServerQuality(event.target.value)}>{(serverFormat === 'mp4' ? ['144','240','360','480','720','1080','2160'] : ['64','128','192','256','320']).map(value => <option key={value} value={value}>{serverFormat === 'mp4' ? value + 'p' : value + ' kbps'}</option>)}</select></div>
+              </div>
+              <div className="action-row">
+                <button className="primary" onClick={downloadWithServer} disabled={serverBusy}><Download size={16} /> {serverBusy ? 'Downloading…' : 'Download with backend'}</button>
+                {serverBusy && <button className="secondary" onClick={cancelServerDownload}><X size={15} /> Cancel</button>}
+              </div>
+              {serverBusy && <div className="progress-track"><div className="progress-fill" style={{ width: serverProgress + '%' }} /></div>}
+              <p className="fine-print">Requires your self-hosted API at {API_BASE}. Use only media you own or are authorized to download. Provider restrictions and DRM are not bypassed.</p>
               <p className="fine-print">Recognition and approved preview only. No restricted stream extraction, scraping, DRM bypass, login bypass or paywall bypass.</p>
             </div>
           )}
@@ -466,7 +541,7 @@ function App() {
       <section className="privacy-panel">
         <div><Globe2 size={18} /><strong>Processing modes</strong></div>
         <p><b>Local:</b> File preview, original downloads and FFmpeg conversion run in your browser. Files are not uploaded.</p>
-        <p><b>Cloud:</b> Planned as an opt-in mode. It will not be shown as available until a secured API, storage cleanup and consent flow are deployed and tested.</p>
+        <p><b>Self-hosted backend:</b> Public provider links can be processed by the optional Python API when you run it yourself. Configure VITE_API_BASE_URL for your deployment. Local-file processing remains in the browser.</p>
       </section>
 
       {activity.length > 0 && <section className="activity-panel"><div className="activity-heading"><h3>Recent activity</h3><button className="text-button" onClick={() => setActivity([])}>Clear history</button></div>{activity.map(item => <div className="activity-item" key={item.id}><FileAudio size={16} /><span>{item.name}<small>{item.detail} • {item.time}</small></span></div>)}</section>}

@@ -4,21 +4,30 @@ from backend import app as api
 
 
 @pytest.fixture()
-def client():
+def client(monkeypatch):
     api.APP.config.update(TESTING=True)
+    monkeypatch.setattr(api, "request_windows", {})
     return api.APP.test_client()
 
 
-def test_health_is_public(client):
+def test_health_is_public(client, monkeypatch):
+    monkeypatch.setattr(api.shutil, "which", lambda name: "/usr/bin/ffmpeg" if name == "ffmpeg" else None)
     response = client.get("/api/health")
     assert response.status_code == 200
     assert response.json["status"] == "ok"
+    assert response.json["ffmpeg"] is True
+
+
+def test_health_fails_when_ffmpeg_is_missing(client, monkeypatch):
+    monkeypatch.setattr(api.shutil, "which", lambda _name: None)
+    response = client.get("/api/health")
+    assert response.status_code == 503
+    assert response.json["status"] == "degraded"
 
 
 def test_download_api_does_not_require_a_visitor_key(client, monkeypatch):
     monkeypatch.setattr(api, "validate_url", lambda value: value)
     monkeypatch.setattr(api, "MAX_ACTIVE_JOBS", 0)
-    monkeypatch.setattr(api, "request_windows", {})
     response = client.post("/api/jobs", json={"url": "https://youtube.com/watch?v=abcdefghijk"})
     assert response.status_code == 429
     assert "busy" in response.json["error"].lower()
@@ -33,6 +42,14 @@ def test_rejects_unsupported_hosts(client):
 def test_rejects_non_http_schemes(client):
     response = client.post("/api/info", json={"url": "file:///etc/passwd"})
     assert response.status_code == 400
+
+
+def test_rejects_custom_ports(monkeypatch):
+    monkeypatch.setattr(api.socket, "getaddrinfo", lambda *args: [
+        (None, None, None, None, ("142.250.72.14", 0))
+    ])
+    with pytest.raises(ValueError, match="Custom ports"):
+        api.validate_url("https://youtube.com:8443/watch?v=abcdefghijk")
 
 
 def test_blocks_private_dns_results(monkeypatch):
@@ -53,7 +70,6 @@ def test_accepts_public_dns_result(monkeypatch):
 def test_download_creation_is_rate_limited(client, monkeypatch):
     monkeypatch.setattr(api, "validate_url", lambda value: value)
     monkeypatch.setattr(api, "MAX_ACTIVE_JOBS", 0)
-    monkeypatch.setattr(api, "request_windows", {})
     for _ in range(5):
         response = client.post("/api/jobs", json={"url": "https://youtube.com/watch?v=abcdefghijk"})
         assert response.status_code == 429
@@ -61,3 +77,18 @@ def test_download_creation_is_rate_limited(client, monkeypatch):
     limited = client.post("/api/jobs", json={"url": "https://youtube.com/watch?v=abcdefghijk"})
     assert limited.status_code == 429
     assert "limit" in limited.json["error"].lower()
+
+
+def test_rate_limit_storage_has_a_hard_key_cap(monkeypatch):
+    monkeypatch.setattr(api, "request_windows", {})
+    monkeypatch.setattr(api, "MAX_RATE_KEYS", 2)
+    with api.APP.test_request_context("/"):
+        api.request.environ["REMOTE_ADDR"] = "192.0.2.1"
+        api.rate_limited("test", 10, 60)
+    with api.APP.test_request_context("/"):
+        api.request.environ["REMOTE_ADDR"] = "192.0.2.2"
+        api.rate_limited("test", 10, 60)
+    with api.APP.test_request_context("/"):
+        api.request.environ["REMOTE_ADDR"] = "192.0.2.3"
+        api.rate_limited("test", 10, 60)
+    assert len(api.request_windows) <= 2

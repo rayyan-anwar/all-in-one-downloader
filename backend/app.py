@@ -93,6 +93,11 @@ def validate_url(raw: str) -> str:
     return parsed.geturl()
 
 
+def video_format_selector(quality: str) -> str:
+    # Both the split-stream and combined-file fallback must respect the user's maximum height.
+    return f"bestvideo[height<={quality}]+bestaudio/best[height<={quality}]"
+
+
 def ydl_options(**extra):
     return {
         "quiet": True, "no_warnings": True, "noplaylist": True,
@@ -196,7 +201,7 @@ def run_download(job_id: str, url: str, fmt: str, quality: str):
         selector = "bestaudio/best"
         postprocessors = [{"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": quality}]
     else:
-        selector = f"bestvideo[height<={quality}]+bestaudio/best[height<={quality}]/best"
+        selector = video_format_selector(quality)
         postprocessors = []
 
     try:

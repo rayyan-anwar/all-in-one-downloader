@@ -81,8 +81,9 @@ function App() {
   const [serverJobId, setServerJobId] = useState('');
   const [serverFormat, setServerFormat] = useState<'mp4' | 'mp3'>('mp4');
   const [serverApiKey, setServerApiKey] = useState('');
+  const [serverApiBase, setServerApiBase] = useState(import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000');
   const [serverQuality, setServerQuality] = useState('1080');
-  const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000').replace(/\\/$/, '');
+  const API_BASE = serverApiBase.trim().replace(/\\/$/, '');
   const [mode, setMode] = useState<'url' | 'file'>('url');
   const fileRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);

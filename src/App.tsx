@@ -51,8 +51,8 @@ function App() {
     setBusy(true);
     try {
       const health = await apiFetch('/api/health');
-      const healthData = await readJson(health) as { ffmpeg?: boolean };
-      if (!health.ok || healthData.ffmpeg === false) throw new Error('Downloader server is temporarily unavailable. Please try again.');
+      const healthData = await readJson(health) as { ffmpeg?: boolean; ffprobe?: boolean; deno?: boolean; yt_dlp_ejs?: boolean };
+      if (!health.ok || healthData.ffmpeg === false || healthData.ffprobe === false || healthData.deno === false || healthData.yt_dlp_ejs === false) throw new Error('Downloader server is temporarily unavailable. Please try again.');
       const response = await apiFetch('/api/jobs', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url: url.trim(), format, quality })

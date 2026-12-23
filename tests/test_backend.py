@@ -101,3 +101,10 @@ def test_rate_limit_storage_has_a_hard_key_cap(monkeypatch):
 
 def test_ytdlp_ejs_dependency_is_installed():
     assert api.importlib.util.find_spec("yt_dlp_ejs") is not None
+
+
+def test_video_selector_never_exceeds_requested_maximum_height():
+    selector = api.video_format_selector("720")
+    assert "bestvideo[height<=720]" in selector
+    assert "best[height<=720]" in selector
+    assert not selector.endswith("/best")

@@ -14,16 +14,16 @@ from urllib.parse import urlparse
 
 from flask import Flask, jsonify, request, send_file
 from flask_cors import CORS
+from werkzeug.middleware.proxy_fix import ProxyFix
 from yt_dlp import YoutubeDL
 from yt_dlp.utils import DownloadError
 
 APP = Flask(__name__)
+APP.wsgi_app = ProxyFix(APP.wsgi_app, x_for=1, x_proto=1)
 APP.config["MAX_CONTENT_LENGTH"] = 16 * 1024
 APP.config["JSON_SORT_KEYS"] = False
 origins = [x.strip() for x in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",") if x.strip()]
-CORS(APP, resources={r"/api/*": {"origins": origins, "allow_headers": ["Content-Type", "X-API-Key"]}})
-
-API_TOKEN = os.getenv("API_TOKEN", "").strip()
+CORS(APP, resources={r"/api/*": {"origins": origins, "allow_headers": ["Content-Type"]}})
 MAX_DURATION = int(os.getenv("MAX_MEDIA_DURATION", "14400"))
 MAX_FILE_MB = int(os.getenv("MAX_DOWNLOAD_MB", "1024"))
 MAX_ACTIVE_JOBS = int(os.getenv("MAX_ACTIVE_JOBS", "3"))
@@ -39,12 +39,21 @@ ALLOWED_HOSTS = {
 jobs: dict[str, dict] = {}
 jobs_lock = threading.RLock()
 job_cancel: dict[str, threading.Event] = {}
+request_windows: dict[tuple[str, str], list[float]] = {}
+rate_lock = threading.Lock()
 
 
-def require_api_key():
-    if API_TOKEN and not secrets.compare_digest(request.headers.get("X-API-Key", ""), API_TOKEN):
-        return jsonify({"error": "A valid API key is required."}), 401
-    return None
+def rate_limited(bucket: str, limit: int, window_seconds: int):
+    now = time.monotonic()
+    key = (bucket, request.remote_addr or "unknown")
+    with rate_lock:
+        recent = [stamp for stamp in request_windows.get(key, []) if now - stamp < window_seconds]
+        if len(recent) >= limit:
+            request_windows[key] = recent
+            return True
+        recent.append(now)
+        request_windows[key] = recent
+        return False
 
 
 def validate_url(raw: str) -> str:
@@ -110,9 +119,8 @@ def health():
 
 @APP.post("/api/info")
 def info():
-    denied = require_api_key()
-    if denied:
-        return denied
+    if rate_limited("info", 20, 600):
+        return jsonify({"error": "Too many requests. Please wait before trying again."}), 429
     try:
         url = validate_url((request.get_json(silent=True) or {}).get("url"))
         with YoutubeDL(ydl_options(skip_download=True, extract_flat=False)) as ydl:
@@ -196,9 +204,8 @@ def run_download(job_id: str, url: str, fmt: str, quality: str):
 
 @APP.post("/api/jobs")
 def create_job():
-    denied = require_api_key()
-    if denied:
-        return denied
+    if rate_limited("create_job", 5, 3600):
+        return jsonify({"error": "Download limit reached for this network. Please try again later."}), 429
     try:
         body = request.get_json(silent=True) or {}
         url = validate_url(body.get("url"))
@@ -225,9 +232,6 @@ def create_job():
 
 @APP.get("/api/jobs/<job_id>")
 def job_status(job_id):
-    denied = require_api_key()
-    if denied:
-        return denied
     with jobs_lock:
         item = jobs.get(job_id)
         if not item:
@@ -237,9 +241,6 @@ def job_status(job_id):
 
 @APP.post("/api/jobs/<job_id>/cancel")
 def cancel_job(job_id):
-    denied = require_api_key()
-    if denied:
-        return denied
     with jobs_lock:
         event = job_cancel.get(job_id)
         if not event:
@@ -250,9 +251,6 @@ def cancel_job(job_id):
 
 @APP.get("/api/jobs/<job_id>/file")
 def download_job_file(job_id):
-    denied = require_api_key()
-    if denied:
-        return denied
     with jobs_lock:
         item = jobs.get(job_id)
         if not item or item.get("status") != "complete":

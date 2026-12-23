@@ -13,7 +13,7 @@ type Job = {
   error?: string;
 };
 
-const DEFAULT_API = import.meta.env.VITE_API_BASE_URL || '';
+const DEFAULT_API = import.meta.env.VITE_API_BASE_URL || 'https://all-in-one-downloader-api-77zq.onrender.com';
 const VIDEO_QUALITIES = ['144', '240', '360', '480', '720', '1080', '2160'];
 const AUDIO_QUALITIES = ['64', '128', '192', '256', '320'];
 

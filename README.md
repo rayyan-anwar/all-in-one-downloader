@@ -15,12 +15,12 @@ A simple public-use downloader for media links that users own or are authorized 
 ## Architecture
 
 - Frontend: React 19, TypeScript and Vite on GitHub Pages.
-- Public download API: Python 3.12+, Flask, yt-dlp and FFmpeg on Render.
+- Public download API: Python 3.12+, Flask, yt-dlp with yt-dlp-ejs, Deno JavaScript runtime and FFmpeg on Render.
 - GitHub Pages serves the frontend only. The separately hosted API performs downloads and conversion.
 
 ## Run locally
 
-Requirements: Node.js 22+, Python 3.12+ and FFmpeg.
+Requirements: Node.js 22+, Python 3.12+, FFmpeg, and Deno 2.3+ for full YouTube extraction.
 
 ```bash
 npm install
@@ -64,7 +64,7 @@ GitHub Pages deploys from `main`:
 
 ### Backend
 
-Render deploys the Docker service defined in `render.yaml`. Set `CORS_ORIGINS` to `https://rayyan-anwar.github.io`. FFmpeg is required for MP3 extraction and MP4 merging. The frontend defaults to the current Render API URL.
+Render deploys the Docker service defined in `render.yaml`. Set `CORS_ORIGINS` to `https://rayyan-anwar.github.io`. Deno plus yt-dlp-ejs are required for full YouTube extraction. FFmpeg and ffprobe are required for MP3 extraction and MP4 merging. The health endpoint checks these runtime dependencies before accepting downloads. The frontend defaults to the current Render API URL.
 
 Render free services may sleep while idle. Jobs and files use in-memory state and temporary local storage; a service restart clears them. One Gunicorn worker is required while job state remains in memory.
 

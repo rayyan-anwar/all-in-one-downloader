@@ -80,6 +80,7 @@ function App() {
   const [serverProgress, setServerProgress] = useState(0);
   const [serverJobId, setServerJobId] = useState('');
   const [serverFormat, setServerFormat] = useState<'mp4' | 'mp3'>('mp4');
+  const [serverApiKey, setServerApiKey] = useState('');
   const [serverQuality, setServerQuality] = useState('1080');
   const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000').replace(/\\/$/, '');
   const [mode, setMode] = useState<'url' | 'file'>('url');
@@ -316,7 +317,7 @@ function App() {
     try {
       const create = await fetch(API_BASE + '/api/jobs', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(serverApiKey ? { 'X-API-Key': serverApiKey } : {}) },
         body: JSON.stringify({ url: platform.originalUrl, format: serverFormat, quality: serverQuality })
       });
       const created = await create.json();
@@ -325,13 +326,13 @@ function App() {
       let completed = false;
       while (!completed) {
         await new Promise(resolve => window.setTimeout(resolve, 1200));
-        const response = await fetch(API_BASE + '/api/jobs/' + encodeURIComponent(created.id));
+        const response = await fetch(API_BASE + '/api/jobs/' + encodeURIComponent(created.id), { headers: serverApiKey ? { 'X-API-Key': serverApiKey } : {} });
         const job = await response.json();
         if (!response.ok) throw new Error(job.error || 'Could not read download status.');
         if (job.total_bytes && job.downloaded_bytes) setServerProgress(Math.min(99, Math.round(job.downloaded_bytes / job.total_bytes * 100)));
         if (job.status === 'error' || job.status === 'cancelled') throw new Error(job.error || 'The download did not complete.');
         if (job.status === 'complete') {
-          const fileResponse = await fetch(API_BASE + '/api/jobs/' + encodeURIComponent(created.id) + '/file');
+          const fileResponse = await fetch(API_BASE + '/api/jobs/' + encodeURIComponent(created.id) + '/file', { headers: serverApiKey ? { 'X-API-Key': serverApiKey } : {} });
           if (!fileResponse.ok) throw new Error('The backend completed the job but could not return the file.');
           const blob = await fileResponse.blob();
           const objectUrl = URL.createObjectURL(blob);
@@ -359,7 +360,7 @@ function App() {
   async function cancelServerDownload() {
     if (!serverJobId) return;
     try {
-      await fetch(API_BASE + '/api/jobs/' + encodeURIComponent(serverJobId) + '/cancel', { method: 'POST' });
+      await fetch(API_BASE + '/api/jobs/' + encodeURIComponent(serverJobId) + '/cancel', { method: 'POST', headers: serverApiKey ? { 'X-API-Key': serverApiKey } : {} });
       setStatus('Cancellation requested.');
     } catch {
       setError('Could not send the cancellation request to the backend.');
@@ -462,6 +463,7 @@ function App() {
                 <div className="platform-card"><p>Use the platform's official page. Embed availability depends on the post and provider.</p><a href={platform.originalUrl} target="_blank" rel="noopener noreferrer"><ExternalLink size={16} /> Open {platform.platform}</a></div>
               )}
               <div className="format-selector">
+                <div><label htmlFor="server-api-key">Backend API key (if configured)</label><input id="server-api-key" className="compact-input" type="password" autoComplete="off" value={serverApiKey} onChange={event => setServerApiKey(event.target.value)} placeholder="Enter server API key" /></div>
                 <div><label htmlFor="server-format">Backend output</label><select id="server-format" value={serverFormat} onChange={event => setServerFormat(event.target.value as 'mp4' | 'mp3')}><option value="mp4">MP4 video</option><option value="mp3">MP3 audio</option></select></div>
                 <div><label htmlFor="server-quality">{serverFormat === 'mp4' ? 'Maximum resolution' : 'Audio bitrate'}</label><select id="server-quality" value={serverQuality} onChange={event => setServerQuality(event.target.value)}>{(serverFormat === 'mp4' ? ['144','240','360','480','720','1080','2160'] : ['64','128','192','256','320']).map(value => <option key={value} value={value}>{serverFormat === 'mp4' ? value + 'p' : value + ' kbps'}</option>)}</select></div>
               </div>

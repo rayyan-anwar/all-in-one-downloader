@@ -9,4 +9,4 @@ COPY backend ./backend
 RUN useradd --create-home --uid 10001 appuser && mkdir -p /tmp/aio-downloader && chown -R appuser:appuser /app /tmp/aio-downloader
 USER appuser
 EXPOSE 8000
-CMD ["python", "backend/app.py"]
+CMD ["sh", "-c", "gunicorn --bind 0.0.0.0:${PORT:-8000} --workers 1 --threads 8 --timeout 0 backend.app:APP"]

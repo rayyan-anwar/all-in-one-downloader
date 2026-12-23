@@ -98,6 +98,7 @@ function App() {
         body: JSON.stringify({ url: url.trim(), format, quality })
       });
       const created = await responseData(response) as { id?: string; error?: string };
+      if (response.status === 401) throw new Error('API key required. Open Backend connection settings and paste the API_TOKEN from Render → your downloader service → Environment.');
       if (!response.ok || !created.id) throw new Error(created.error || 'The download could not be started.');
       setJob({ id: created.id, status: 'queued' });
       pollRef.current = true;
@@ -194,9 +195,9 @@ function App() {
             <summary>Backend connection settings</summary>
             <div className="format-selector">
               <div><label htmlFor="api-url">API address</label><input id="api-url" className="compact-input" value={apiBase} onChange={event => setApiBase(event.target.value)} placeholder="https://your-api.onrender.com" /></div>
-              <div><label htmlFor="api-key">API key</label><input id="api-key" className="compact-input" type="password" autoComplete="off" value={apiKey} onChange={event => setApiKey(event.target.value)} placeholder="Copy from backend host dashboard" /></div>
+              <div><label htmlFor="api-key">API key</label><input id="api-key" className="compact-input" type="password" autoComplete="off" value={apiKey} onChange={event => setApiKey(event.target.value)} placeholder="Paste Render API_TOKEN" /></div>
             </div>
-            <p className="fine-print">The API must be deployed separately from this GitHub Pages website. Your API key is kept in this browser session and is not saved.</p>
+            <p className="fine-print">The API must be deployed separately. Copy API_TOKEN from Render → all-in-one-downloader-api-77zq → Environment. The key stays in this browser session and is not saved.</p>
           </details>
           {error && <div className="message error"><AlertCircle size={16} />{error}</div>}
           {notice && <div className="message"><CheckCircle2 size={16} />{notice}</div>}

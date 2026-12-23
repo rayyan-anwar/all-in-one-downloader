@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import ipaddress
 import os
-import re
 import secrets
 import shutil
 import socket
@@ -19,11 +18,27 @@ from yt_dlp import YoutubeDL
 from yt_dlp.utils import DownloadError
 
 APP = Flask(__name__)
-APP.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024
-CORS(APP, resources={r"/api/*": {"origins": os.getenv("CORS_ORIGINS", "http://localhost:5173").split(","), "allow_headers": ["Content-Type", "X-API-Key"]}})
+APP.config["MAX_CONTENT_LENGTH"] = 16 * 1024
 APP.config["JSON_SORT_KEYS"] = False
+origins = [x.strip() for x in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",") if x.strip()]
+CORS(APP, resources={r"/api/*": {"origins": origins, "allow_headers": ["Content-Type", "X-API-Key"]}})
 
 API_TOKEN = os.getenv("API_TOKEN", "").strip()
+MAX_DURATION = int(os.getenv("MAX_MEDIA_DURATION", "14400"))
+MAX_FILE_MB = int(os.getenv("MAX_DOWNLOAD_MB", "1024"))
+MAX_ACTIVE_JOBS = int(os.getenv("MAX_ACTIVE_JOBS", "3"))
+JOB_TTL = int(os.getenv("JOB_TTL_SECONDS", "3600"))
+DOWNLOAD_ROOT = Path(os.getenv("DOWNLOAD_DIR", tempfile.gettempdir())) / "aio-downloader"
+DOWNLOAD_ROOT.mkdir(parents=True, exist_ok=True)
+
+ALLOWED_HOSTS = {
+    "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be", "youtube-nocookie.com",
+    "instagram.com", "www.instagram.com", "tiktok.com", "www.tiktok.com", "facebook.com", "www.facebook.com", "fb.watch",
+    "x.com", "www.x.com", "twitter.com", "www.twitter.com", "vimeo.com", "www.vimeo.com", "dailymotion.com", "www.dailymotion.com", "dai.ly",
+}
+jobs: dict[str, dict] = {}
+jobs_lock = threading.RLock()
+job_cancel: dict[str, threading.Event] = {}
 
 
 def require_api_key():
@@ -32,23 +47,8 @@ def require_api_key():
     return None
 
 
-ALLOWED_HOSTS = {
-    "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be", "youtube-nocookie.com",
-    "instagram.com", "www.instagram.com", "tiktok.com", "www.tiktok.com", "facebook.com", "www.facebook.com", "fb.watch",
-    "x.com", "www.x.com", "twitter.com", "www.twitter.com", "vimeo.com", "www.vimeo.com", "dailymotion.com", "www.dailymotion.com", "dai.ly",
-}
-MAX_DURATION = int(os.getenv("MAX_MEDIA_DURATION", "14400"))
-MAX_FILE_MB = int(os.getenv("MAX_DOWNLOAD_MB", "1024"))
-DOWNLOAD_ROOT = Path(os.getenv("DOWNLOAD_DIR", tempfile.gettempdir())) / "aio-downloader"
-DOWNLOAD_ROOT.mkdir(parents=True, exist_ok=True)
-
-jobs: dict[str, dict] = {}
-jobs_lock = threading.Lock()
-job_cancel: dict[str, threading.Event] = {}
-
-
 def validate_url(raw: str) -> str:
-    if not isinstance(raw, str) or not raw or len(raw) > 4096:
+    if not isinstance(raw, str) or not raw.strip() or len(raw) > 4096:
         raise ValueError("Enter a valid media URL.")
     parsed = urlparse(raw.strip())
     if parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.username or parsed.password:
@@ -60,7 +60,7 @@ def validate_url(raw: str) -> str:
         addresses = {ipaddress.ip_address(item[4][0].split("%")[0]) for item in socket.getaddrinfo(host, None)}
     except (OSError, ValueError):
         raise ValueError("The source host could not be resolved.")
-    if not addresses or any(not ip.is_global for ip in addresses):
+    if not addresses or any(not address.is_global for address in addresses):
         raise ValueError("Private or non-public network destinations are blocked.")
     return parsed.geturl()
 
@@ -68,7 +68,7 @@ def validate_url(raw: str) -> str:
 def ydl_options(**extra):
     return {
         "quiet": True, "no_warnings": True, "noplaylist": True,
-        "socket_timeout": 15, "retries": 2, "fragment_retries": 2,
+        "socket_timeout": 20, "retries": 2, "fragment_retries": 2,
         "restrictfilenames": True, "ignoreerrors": False,
         "nocheckcertificate": False, "geo_bypass": False,
         "cookiefile": None, "cachedir": False,
@@ -78,22 +78,29 @@ def ydl_options(**extra):
 
 def public_info(info: dict) -> dict:
     return {
-        "id": info.get("id"),
-        "title": info.get("title") or "media",
-        "extractor": info.get("extractor_key"),
-        "duration": info.get("duration"),
+        "id": info.get("id"), "title": info.get("title") or "media",
+        "extractor": info.get("extractor_key"), "duration": info.get("duration"),
         "thumbnail": info.get("thumbnail"),
         "is_playlist": bool(info.get("_type") in ("playlist", "multi_video")),
         "formats": [
             {"format_id": f.get("format_id"), "ext": f.get("ext"),
              "resolution": f.get("resolution") or f.get("format_note"),
              "filesize": f.get("filesize") or f.get("filesize_approx"),
-             "has_video": f.get("vcodec") != "none",
-             "has_audio": f.get("acodec") != "none"}
+             "has_video": f.get("vcodec") != "none", "has_audio": f.get("acodec") != "none"}
             for f in (info.get("formats") or [])
             if f.get("format_id") and (f.get("vcodec") != "none" or f.get("acodec") != "none")
         ][:80],
     }
+
+
+def prune_jobs():
+    cutoff = time.time() - JOB_TTL
+    with jobs_lock:
+        expired = [key for key, value in jobs.items()
+                   if value.get("created", time.time()) < cutoff and key not in job_cancel]
+        for key in expired:
+            jobs.pop(key, None)
+            shutil.rmtree(DOWNLOAD_ROOT / key, ignore_errors=True)
 
 
 @APP.get("/api/health")
@@ -104,7 +111,8 @@ def health():
 @APP.post("/api/info")
 def info():
     denied = require_api_key()
-    if denied: return denied
+    if denied:
+        return denied
     try:
         url = validate_url((request.get_json(silent=True) or {}).get("url"))
         with YoutubeDL(ydl_options(skip_download=True, extract_flat=False)) as ydl:
@@ -117,7 +125,7 @@ def info():
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 400
     except DownloadError:
-        return jsonify({"error": "The source could not be inspected. Check its availability and permissions."}), 422
+        return jsonify({"error": "The source could not be inspected. Check availability and permissions."}), 422
     except Exception:
         APP.logger.exception("Media inspection failed")
         return jsonify({"error": "Media inspection failed."}), 500
@@ -125,24 +133,24 @@ def info():
 
 def run_download(job_id: str, url: str, fmt: str, quality: str):
     folder = DOWNLOAD_ROOT / job_id
-    folder.mkdir(mode=0o700, parents=True, exist_ok=False)
     cancel = job_cancel[job_id]
 
     def hook(event):
         if cancel.is_set():
             raise DownloadError("Download cancelled.")
-        if event.get("status") == "downloading":
-            with jobs_lock:
-                jobs[job_id].update({
+        with jobs_lock:
+            current = jobs.get(job_id)
+            if current is None:
+                raise DownloadError("Download job expired.")
+            if event.get("status") == "downloading":
+                current.update({
                     "status": "downloading",
                     "downloaded_bytes": event.get("downloaded_bytes", 0),
                     "total_bytes": event.get("total_bytes") or event.get("total_bytes_estimate"),
-                    "speed": event.get("speed"),
-                    "eta": event.get("eta"),
+                    "speed": event.get("speed"), "eta": event.get("eta"),
                 })
-        elif event.get("status") == "finished":
-            with jobs_lock:
-                jobs[job_id]["status"] = "processing"
+            elif event.get("status") == "finished":
+                current["status"] = "processing"
 
     if fmt == "mp3":
         selector = "bestaudio/best"
@@ -151,34 +159,46 @@ def run_download(job_id: str, url: str, fmt: str, quality: str):
         selector = f"bestvideo[height<={quality}]+bestaudio/best[height<={quality}]/best"
         postprocessors = []
 
-    opts = ydl_options(
-        format=selector, outtmpl=str(folder / "%(title).120B-%(id)s.%(ext)s"),
-        progress_hooks=[hook], max_filesize=MAX_FILE_MB * 1024 * 1024,
-        match_filter=lambda inf, *_: "Media duration exceeds configured limit" if inf.get("duration") and inf["duration"] > MAX_DURATION else None,
-        postprocessors=postprocessors,
-        merge_output_format="mp4" if fmt == "mp4" else None,
-    )
     try:
+        folder.mkdir(mode=0o700, parents=True, exist_ok=False)
+        opts = ydl_options(
+            format=selector, outtmpl=str(folder / "%(title).100B-%(id)s.%(ext)s"),
+            progress_hooks=[hook], max_filesize=MAX_FILE_MB * 1024 * 1024,
+            match_filter=lambda inf, *_: "Media duration exceeds configured limit"
+            if inf.get("duration") and inf["duration"] > MAX_DURATION else None,
+            postprocessors=postprocessors,
+            merge_output_format="mp4" if fmt == "mp4" else None,
+        )
         with YoutubeDL(opts) as ydl:
-            ydl.download([url])
+            code = ydl.download([url])
         outputs = [p for p in folder.iterdir() if p.is_file() and p.stat().st_size]
-        if not outputs:
-            raise RuntimeError("The downloader produced no output file.")
+        if code != 0 or not outputs:
+            raise RuntimeError("The downloader did not produce a completed media file.")
         output = max(outputs, key=lambda p: p.stat().st_mtime)
         with jobs_lock:
-            jobs[job_id].update({"status": "complete", "filename": output.name, "size": output.stat().st_size})
-    except Exception as exc:
+            if job_id in jobs:
+                jobs[job_id].update({"status": "complete", "filename": output.name, "size": output.stat().st_size})
+    except Exception:
+        APP.logger.exception("Download job %s failed", job_id)
         with jobs_lock:
-            jobs[job_id].update({"status": "cancelled" if cancel.is_set() else "error",
-                                 "error": "Download cancelled." if cancel.is_set() else str(exc)[:300]})
+            if job_id in jobs:
+                cancelled = cancel.is_set()
+                jobs[job_id].update({
+                    "status": "cancelled" if cancelled else "error",
+                    "error": "Download cancelled." if cancelled else "Download failed. Check source availability, permissions and server FFmpeg.",
+                })
+        if cancel.is_set():
+            shutil.rmtree(folder, ignore_errors=True)
     finally:
-        job_cancel.pop(job_id, None)
+        with jobs_lock:
+            job_cancel.pop(job_id, None)
 
 
 @APP.post("/api/jobs")
 def create_job():
     denied = require_api_key()
-    if denied: return denied
+    if denied:
+        return denied
     try:
         body = request.get_json(silent=True) or {}
         url = validate_url(body.get("url"))
@@ -190,12 +210,14 @@ def create_job():
             return jsonify({"error": "Unsupported video quality."}), 400
         if fmt == "mp3" and quality not in ("64", "128", "192", "256", "320"):
             return jsonify({"error": "Unsupported audio bitrate."}), 400
-        job_id = uuid.uuid4().hex
-        cancel = threading.Event()
+        prune_jobs()
         with jobs_lock:
+            if len(job_cancel) >= MAX_ACTIVE_JOBS:
+                return jsonify({"error": "The download service is busy. Try again shortly."}), 429
+            job_id = uuid.uuid4().hex
+            job_cancel[job_id] = threading.Event()
             jobs[job_id] = {"id": job_id, "status": "queued", "created": time.time()}
-            job_cancel[job_id] = cancel
-        threading.Thread(target=run_download, args=(job_id, url, fmt, quality), daemon=True).start()
+            threading.Thread(target=run_download, args=(job_id, url, fmt, quality), daemon=True).start()
         return jsonify({"id": job_id, "status": "queued"}), 202
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 400
@@ -204,7 +226,8 @@ def create_job():
 @APP.get("/api/jobs/<job_id>")
 def job_status(job_id):
     denied = require_api_key()
-    if denied: return denied
+    if denied:
+        return denied
     with jobs_lock:
         item = jobs.get(job_id)
         if not item:
@@ -215,7 +238,8 @@ def job_status(job_id):
 @APP.post("/api/jobs/<job_id>/cancel")
 def cancel_job(job_id):
     denied = require_api_key()
-    if denied: return denied
+    if denied:
+        return denied
     with jobs_lock:
         event = job_cancel.get(job_id)
         if not event:
@@ -227,14 +251,18 @@ def cancel_job(job_id):
 @APP.get("/api/jobs/<job_id>/file")
 def download_job_file(job_id):
     denied = require_api_key()
-    if denied: return denied
+    if denied:
+        return denied
     with jobs_lock:
         item = jobs.get(job_id)
         if not item or item.get("status") != "complete":
             return jsonify({"error": "The download is not ready."}), 409
-        filename = item.get("filename")
-    path = DOWNLOAD_ROOT / job_id / filename
-    if not path.is_file() or path.parent.resolve() != (DOWNLOAD_ROOT / job_id).resolve():
+        filename = item.get("filename", "")
+    if not filename or Path(filename).name != filename:
+        return jsonify({"error": "The output file is unavailable."}), 404
+    folder = DOWNLOAD_ROOT / job_id
+    path = folder / filename
+    if not path.is_file() or path.resolve().parent != folder.resolve():
         return jsonify({"error": "The output file is unavailable."}), 404
     return send_file(path, as_attachment=True, download_name=filename, conditional=True)
 

@@ -11,15 +11,20 @@ def client(monkeypatch):
 
 
 def test_health_is_public(client, monkeypatch):
-    monkeypatch.setattr(api.shutil, "which", lambda name: "/usr/bin/ffmpeg" if name == "ffmpeg" else None)
+    monkeypatch.setattr(api.shutil, "which", lambda name: f"/usr/bin/{name}" if name in ("ffmpeg", "ffprobe", "deno") else None)
+    monkeypatch.setattr(api.importlib.util, "find_spec", lambda _name: object())
     response = client.get("/api/health")
     assert response.status_code == 200
     assert response.json["status"] == "ok"
     assert response.json["ffmpeg"] is True
+    assert response.json["ffprobe"] is True
+    assert response.json["deno"] is True
+    assert response.json["yt_dlp_ejs"] is True
 
 
-def test_health_fails_when_ffmpeg_is_missing(client, monkeypatch):
-    monkeypatch.setattr(api.shutil, "which", lambda _name: None)
+def test_health_fails_when_a_media_dependency_is_missing(client, monkeypatch):
+    monkeypatch.setattr(api.shutil, "which", lambda name: "/usr/bin/ffmpeg" if name == "ffmpeg" else None)
+    monkeypatch.setattr(api.importlib.util, "find_spec", lambda _name: None)
     response = client.get("/api/health")
     assert response.status_code == 503
     assert response.json["status"] == "degraded"

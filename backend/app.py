@@ -101,10 +101,18 @@ def video_format_selector(quality: str) -> str:
 def ydl_options(**extra):
     return {
         "quiet": True, "no_warnings": True, "noplaylist": True,
-        "socket_timeout": 20, "retries": 2, "fragment_retries": 2,
+        "socket_timeout": 30, "retries": 3, "fragment_retries": 3,
+        "extractor_retries": 3,
         "restrictfilenames": True, "ignoreerrors": False,
         "nocheckcertificate": False, "geo_bypass": False,
         "cookiefile": None, "cachedir": False,
+        # Explicitly select the installed JS runtime. The default YouTube client
+        # list currently includes web_embedded, which can fail when YouTube
+        # requires a PO token for that client. Exclude it and let yt-dlp use
+        # its remaining supported public clients.
+        "js_runtimes": {"deno": {"path": shutil.which("deno") or "deno"}},
+        "extractor_args": {"youtube": {"player_client": ["default", "-web_embedded"]}},
+        "ffmpeg_location": shutil.which("ffmpeg"),
         **extra,
     }
 
@@ -142,7 +150,12 @@ def health():
     ffprobe_available = shutil.which("ffprobe") is not None
     deno_available = shutil.which("deno") is not None
     ejs_available = importlib.util.find_spec("yt_dlp_ejs") is not None
-    ready = all((ffmpeg_available, ffprobe_available, deno_available, ejs_available))
+    try:
+        with tempfile.NamedTemporaryFile(prefix=".health-", dir=DOWNLOAD_ROOT, delete=True):
+            download_dir_writable = True
+    except OSError:
+        download_dir_writable = False
+    ready = all((ffmpeg_available, ffprobe_available, deno_available, ejs_available, download_dir_writable))
     payload = {
         "status": "ok" if ready else "degraded",
         "service": "all-in-one-downloader-api",
@@ -150,6 +163,7 @@ def health():
         "ffprobe": ffprobe_available,
         "deno": deno_available,
         "yt_dlp_ejs": ejs_available,
+        "download_dir_writable": download_dir_writable,
     }
     return jsonify(payload), 200 if ready else 503
 
@@ -227,15 +241,33 @@ def run_download(job_id: str, url: str, fmt: str, quality: str):
         with jobs_lock:
             if job_id in jobs:
                 jobs[job_id].update({"status": "complete", "filename": output.name, "size": output.stat().st_size})
-    except Exception:
+    except Exception as exc:
         APP.logger.exception("Download job %s failed", job_id)
+        message = str(exc).lower()
+        if cancel.is_set():
+            user_error = "Download cancelled."
+            final_status = "cancelled"
+        elif "failed to extract any player response" in message or "no player response" in message:
+            user_error = "YouTube did not return a playable stream to this server. This can be a temporary YouTube restriction or a server-IP limitation. Try again later or use another supported source."
+            final_status = "error"
+        elif "private video" in message or "video is private" in message:
+            user_error = "This video is private. Only download media you can access and have permission to save."
+            final_status = "error"
+        elif "not available" in message or "unavailable" in message or "does not exist" in message:
+            user_error = "This media is unavailable or restricted by its source."
+            final_status = "error"
+        elif "ffmpeg" in message or "ffprobe" in message or "postprocessing" in message:
+            user_error = "The server could not process this media with FFmpeg. The technical error has been logged."
+            final_status = "error"
+        elif isinstance(exc, PermissionError) or "permission denied" in message:
+            user_error = "The server cannot write the output file. The storage permission issue has been logged."
+            final_status = "error"
+        else:
+            user_error = "The source could not be downloaded. It may be restricted, unsupported, or temporarily unavailable."
+            final_status = "error"
         with jobs_lock:
             if job_id in jobs:
-                cancelled = cancel.is_set()
-                jobs[job_id].update({
-                    "status": "cancelled" if cancelled else "error",
-                    "error": "Download cancelled." if cancelled else "Download failed. Check source availability, permissions and server FFmpeg.",
-                })
+                jobs[job_id].update({"status": final_status, "error": user_error})
         shutil.rmtree(folder, ignore_errors=True)
     finally:
         with jobs_lock:

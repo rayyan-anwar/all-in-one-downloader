@@ -47,6 +47,7 @@ function App() {
   const [info, setInfo] = useState<MediaInfo | null>(null);
   const [job, setJob] = useState<Job | null>(null);
   const [busy, setBusy] = useState(false);
+  const [fileBusy, setFileBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const pollRef = useRef(false);
@@ -97,15 +98,7 @@ function App() {
         setJob(current as Job);
         if (current.status === 'error' || current.status === 'cancelled') throw new Error(current.error || 'The download did not complete.');
         if (current.status === 'complete') {
-          const fileResponse = await fetch(base + '/api/jobs/' + encodeURIComponent(created.id) + '/file', { headers: headers() });
-          if (!fileResponse.ok) throw new Error('The download completed, but the file could not be retrieved.');
-          const blob = await fileResponse.blob();
-          const objectUrl = URL.createObjectURL(blob);
-          const anchor = document.createElement('a');
-          anchor.href = objectUrl; anchor.download = current.filename || 'download.' + format;
-          document.body.appendChild(anchor); anchor.click(); anchor.remove();
-          window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30000);
-          setNotice('Download complete: ' + (current.filename || 'media') + ' (' + bytes(blob.size) + ').');
+          setNotice('Your file is ready. Select Download file below to save it.');
           pollRef.current = false;
         }
       }
@@ -113,6 +106,27 @@ function App() {
       pollRef.current = false;
       setError(err instanceof Error ? err.message : 'Download failed. Check the backend and try again.');
     } finally { setBusy(false); }
+  }
+
+  async function downloadFile() {
+    if (!job?.id || job.status !== 'complete' || fileBusy) return;
+    setFileBusy(true); setError('');
+    try {
+      const response = await fetch(base + '/api/jobs/' + encodeURIComponent(job.id) + '/file', { headers: headers() });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error || 'The file could not be retrieved. It may have expired; run the download again.');
+      }
+      const blob = await response.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = objectUrl; anchor.download = job.filename || 'download.' + format;
+      document.body.appendChild(anchor); anchor.click(); anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30000);
+      setNotice('File saved: ' + (job.filename || 'media') + ' (' + bytes(blob.size) + ').');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'File download failed.');
+    } finally { setFileBusy(false); }
   }
 
   async function cancel() {
@@ -173,6 +187,7 @@ function App() {
               <div className="preview-heading"><span>DOWNLOAD STATUS</span><span className="source-tag">{job.status.toUpperCase()}</span></div>
               <div className="progress-track"><div className="progress-fill" style={{ width: progress + '%' }} /></div>
               <div className="metadata-row"><span>{job.downloaded_bytes ? bytes(job.downloaded_bytes) : 'Preparing…'} / {bytes(job.total_bytes)}</span><span>{job.speed ? bytes(job.speed) + '/s' : '—'}</span><span>ETA: {job.eta ? job.eta + 's' : '—'}</span></div>
+              {job.status === 'complete' && <button className="primary" onClick={downloadFile} disabled={fileBusy}><Download size={17} /> {fileBusy ? 'Preparing file…' : 'Download file'}</button>}
               {(job.status === 'queued' || job.status === 'downloading' || job.status === 'processing') && <button className="secondary" onClick={cancel}><X size={15} /> Cancel download</button>}
             </div>
           )}

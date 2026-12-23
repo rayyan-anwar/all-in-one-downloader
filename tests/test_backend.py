@@ -97,3 +97,7 @@ def test_rate_limit_storage_has_a_hard_key_cap(monkeypatch):
         api.request.environ["REMOTE_ADDR"] = "192.0.2.3"
         api.rate_limited("test", 10, 60)
     assert len(api.request_windows) <= 2
+
+
+def test_ytdlp_ejs_dependency_is_installed():
+    assert api.importlib.util.find_spec("yt_dlp_ejs") is not None

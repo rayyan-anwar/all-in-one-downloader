@@ -111,7 +111,10 @@ def ydl_options(**extra):
         # requires a PO token for that client. Exclude it and let yt-dlp use
         # its remaining supported public clients.
         "js_runtimes": {"deno": {"path": shutil.which("deno") or "deno"}},
-        "extractor_args": {\n            "youtube": {"player_client": ["default", "-web_embedded"]},\n            "youtube-bgutilscript": {"server_home": "/home/appuser/bgutil-ytdlp-pot-provider/server"},\n        },
+        "extractor_args": {
+            "youtube": {"player_client": ["default", "-web_embedded"]},
+            "youtube-bgutilscript": {"server_home": "/home/appuser/bgutil-ytdlp-pot-provider/server"},
+        },
         "ffmpeg_location": shutil.which("ffmpeg"),
         **extra,
     }

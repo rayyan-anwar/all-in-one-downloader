@@ -46,3 +46,13 @@ jobs:
         run: pytest -q tests/test_backend.py
       - name: Build production Docker image
         run: docker build -t all-in-one-downloader-api:test .
+      - name: Smoke-test production container
+        run: |
+          docker run -d --name downloader-api-smoke -p 8000:8000 all-in-one-downloader-api:test
+          trap 'docker rm -f downloader-api-smoke >/dev/null 2>&1 || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/api/health; then exit 0; fi
+            sleep 2
+          done
+          docker logs downloader-api-smoke
+          exit 1

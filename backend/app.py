@@ -3,6 +3,7 @@ from __future__ import annotations
 import ipaddress
 import os
 import re
+import secrets
 import shutil
 import socket
 import tempfile
@@ -19,8 +20,17 @@ from yt_dlp.utils import DownloadError
 
 APP = Flask(__name__)
 APP.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024
-CORS(APP, resources={r"/api/*": {"origins": os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",")}})
+CORS(APP, resources={r"/api/*": {"origins": os.getenv("CORS_ORIGINS", "http://localhost:5173").split(","), "allow_headers": ["Content-Type", "X-API-Key"]}})
 APP.config["JSON_SORT_KEYS"] = False
+
+API_TOKEN = os.getenv("API_TOKEN", "").strip()
+
+
+def require_api_key():
+    if API_TOKEN and not secrets.compare_digest(request.headers.get("X-API-Key", ""), API_TOKEN):
+        return jsonify({"error": "A valid API key is required."}), 401
+    return None
+
 
 ALLOWED_HOSTS = {
     "youtube.com", "youtu.be", "youtube-nocookie.com",
@@ -93,6 +103,8 @@ def health():
 
 @APP.post("/api/info")
 def info():
+    denied = require_api_key()
+    if denied: return denied
     try:
         url = validate_url((request.get_json(silent=True) or {}).get("url"))
         with YoutubeDL(ydl_options(skip_download=True, extract_flat=False)) as ydl:
@@ -165,6 +177,8 @@ def run_download(job_id: str, url: str, fmt: str, quality: str):
 
 @APP.post("/api/jobs")
 def create_job():
+    denied = require_api_key()
+    if denied: return denied
     try:
         body = request.get_json(silent=True) or {}
         url = validate_url(body.get("url"))
@@ -189,6 +203,8 @@ def create_job():
 
 @APP.get("/api/jobs/<job_id>")
 def job_status(job_id):
+    denied = require_api_key()
+    if denied: return denied
     with jobs_lock:
         item = jobs.get(job_id)
         if not item:
@@ -198,6 +214,8 @@ def job_status(job_id):
 
 @APP.post("/api/jobs/<job_id>/cancel")
 def cancel_job(job_id):
+    denied = require_api_key()
+    if denied: return denied
     with jobs_lock:
         event = job_cancel.get(job_id)
         if not event:
@@ -208,6 +226,8 @@ def cancel_job(job_id):
 
 @APP.get("/api/jobs/<job_id>/file")
 def download_job_file(job_id):
+    denied = require_api_key()
+    if denied: return denied
     with jobs_lock:
         item = jobs.get(job_id)
         if not item or item.get("status") != "complete":

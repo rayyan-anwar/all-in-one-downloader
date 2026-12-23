@@ -1,14 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertCircle, CheckCircle2, Download, Link2, LoaderCircle, Play, ShieldCheck, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Download, Link2, ShieldCheck, X } from 'lucide-react';
 
-type MediaInfo = {
-  id?: string;
-  title: string;
-  extractor?: string;
-  duration?: number;
-  thumbnail?: string;
-  formats: Array<{ format_id: string; ext?: string; resolution?: string; filesize?: number; has_video: boolean; has_audio: boolean }>;
-};
 type Job = {
   id: string;
   status: 'queued' | 'downloading' | 'processing' | 'complete' | 'error' | 'cancelled';
@@ -44,7 +36,6 @@ function App() {
   const [apiKey, setApiKey] = useState('');
   const [format, setFormat] = useState<'mp4' | 'mp3'>('mp4');
   const [quality, setQuality] = useState('1080');
-  const [info, setInfo] = useState<MediaInfo | null>(null);
   const [job, setJob] = useState<Job | null>(null);
   const [busy, setBusy] = useState(false);
   const [fileBusy, setFileBusy] = useState(false);
@@ -57,29 +48,11 @@ function App() {
 
   useEffect(() => () => { pollRef.current = false; }, []);
 
-  async function inspect() {
-    if (busy) return;
-    setError(''); setNotice(''); setInfo(null); setJob(null);
-    if (!base || !/^https?:\/\//i.test(base)) { setError('Enter a valid HTTP(S) API address.'); return; }
-    if (!url.trim()) { setError('Paste a supported public media URL first.'); return; }
-    setBusy(true);
-    try {
-      const response = await fetch(base + '/api/info', {
-        method: 'POST', headers: { 'Content-Type': 'application/json', ...headers() },
-        body: JSON.stringify({ url: url.trim() })
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Could not inspect this link.');
-      setInfo(data as MediaInfo);
-      setNotice('Media information loaded. Select a format and quality to start downloading.');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Link inspection failed. Check the API address and connection.');
-    } finally { setBusy(false); }
-  }
-
   async function startDownload() {
-    if (!info || busy) return;
+    if (busy) return;
     setError(''); setNotice(''); setBusy(true); setJob(null);
+    if (!base || !/^https?:\/\//i.test(base)) { setError('Enter a valid backend address.'); setBusy(false); return; }
+    if (!url.trim()) { setError('Paste a media URL first.'); setBusy(false); return; }
     try {
       const response = await fetch(base + '/api/jobs', {
         method: 'POST', headers: { 'Content-Type': 'application/json', ...headers() },
@@ -98,7 +71,7 @@ function App() {
         setJob(current as Job);
         if (current.status === 'error' || current.status === 'cancelled') throw new Error(current.error || 'The download did not complete.');
         if (current.status === 'complete') {
-          setNotice('Your file is ready. Select Download file below to save it.');
+          setNotice('Download ready. Click Download file to save it.');
           pollRef.current = false;
         }
       }
@@ -151,14 +124,17 @@ function App() {
         <span className="free-pill"><span /> DOWNLOAD MVP</span>
       </header>
       <section className="hero" id="top">
-        <div className="eyebrow"><ShieldCheck size={15} /> SIMPLE • PRIVATE • QUALITY SELECT</div>
-        <h1>Download media.<br /><span>Your quality. Your format.</span></h1>
-        <p className="hero-copy">Paste a supported public media link, inspect available media, choose MP4 or MP3 and download. Use only content you own or are authorized to save.</p>
+        <div className="eyebrow"><ShieldCheck size={15} /> SIMPLE MEDIA DOWNLOADER</div>
+        <h1>Video downloader</h1>
+        <p className="hero-copy">Paste a media link and click Download.</p>
         <div className="download-panel">
-          <div className="preview-heading"><span>MEDIA URL</span><span className="source-tag">SUPPORTED PUBLIC SOURCES</span></div>
           <div className="url-row">
-            <div className="url-input"><Link2 size={18} /><input value={url} onChange={event => setUrl(event.target.value)} onKeyDown={event => event.key === 'Enter' && inspect()} placeholder="Paste video or media URL…" aria-label="Media URL" /></div>
-            <button className="primary" onClick={inspect} disabled={busy}><Play size={16} fill="currentColor" /> {busy && !job ? 'Checking…' : 'Inspect link'}</button>
+            <div className="url-input"><Link2 size={18} /><input value={url} onChange={event => setUrl(event.target.value)} onKeyDown={event => event.key === 'Enter' && !busy && startDownload()} placeholder="Paste video link here…" aria-label="Media URL" /></div>
+            <button className="primary" onClick={startDownload} disabled={busy}><Download size={17} /> {busy ? 'Downloading…' : 'Download'}</button>
+          </div>
+          <div className="format-selector">
+            <div><label htmlFor="format">Format</label><select id="format" value={format} onChange={event => { setFormat(event.target.value as 'mp4' | 'mp3'); setQuality(event.target.value === 'mp4' ? '1080' : '192'); }}><option value="mp4">MP4 video</option><option value="mp3">MP3 audio</option></select></div>
+            <div><label htmlFor="quality">{format === 'mp4' ? 'Video quality' : 'Audio bitrate'}</label><select id="quality" value={quality} onChange={event => setQuality(event.target.value)}>{(format === 'mp4' ? VIDEO_QUALITIES : AUDIO_QUALITIES).map(value => <option key={value} value={value}>{format === 'mp4' ? value + 'p' : value + ' kbps'}</option>)}</select></div>
           </div>
           <details className="privacy-panel">
             <summary>Backend connection settings</summary>
@@ -169,19 +145,6 @@ function App() {
           </details>
           {error && <div className="message error"><AlertCircle size={16} />{error}</div>}
           {notice && <div className="message"><CheckCircle2 size={16} />{notice}</div>}
-          {info && (
-            <div className="preview-card">
-              <div className="preview-heading"><span>MEDIA FOUND</span><span className="source-tag">{info.extractor || 'SOURCE'}</span></div>
-              {info.thumbnail && <img src={info.thumbnail} alt="" className="media-thumbnail" referrerPolicy="no-referrer" />}
-              <h3>{info.title}</h3>
-              <div className="metadata-row"><span>Duration: {duration(info.duration)}</span><span>{info.formats.length} available source formats</span></div>
-              <div className="format-selector">
-                <div><label htmlFor="format">Download format</label><select id="format" value={format} onChange={event => { setFormat(event.target.value as 'mp4' | 'mp3'); setQuality(event.target.value === 'mp4' ? '1080' : '192'); }}><option value="mp4">MP4 video</option><option value="mp3">MP3 audio</option></select></div>
-                <div><label htmlFor="quality">{format === 'mp4' ? 'Maximum video quality' : 'Audio bitrate'}</label><select id="quality" value={quality} onChange={event => setQuality(event.target.value)}>{(format === 'mp4' ? VIDEO_QUALITIES : AUDIO_QUALITIES).map(value => <option key={value} value={value}>{format === 'mp4' ? value + 'p' : value + ' kbps'}</option>)}</select></div>
-              </div>
-              <button className="primary" onClick={startDownload} disabled={busy}><Download size={17} /> {busy ? 'Downloading…' : 'Start download'}</button>
-            </div>
-          )}
           {job && (
             <div className="preview-card">
               <div className="preview-heading"><span>DOWNLOAD STATUS</span><span className="source-tag">{job.status.toUpperCase()}</span></div>
@@ -192,13 +155,9 @@ function App() {
             </div>
           )}
         </div>
-        <div className="supported"><span>FIRST RELEASE</span>{['MP4 video', 'MP3 audio', 'Quality selection', 'Live progress', 'Cancel download'].map(item => <span className="support-chip" key={item}>{item}</span>)}</div>
+        <div className="supported"><span>FIRST RELEASE</span>{['MP4 video', 'MP3 audio', 'Quality selection'].map(item => <span className="support-chip" key={item}>{item}</span>)}</div>
       </section>
-      <section className="features">
-        <div><div className="feature-icon"><Play size={19} /></div><h3>Inspect before download</h3><p>Check media title, source and duration before starting a job.</p></div>
-        <div><div className="feature-icon"><Download size={19} /></div><h3>Choose your quality</h3><p>Download MP4 video up to the best quality available, or MP3 audio.</p></div>
-        <div><div className="feature-icon"><ShieldCheck size={19} /></div><h3>Responsible use</h3><p>Only supported public links. No DRM, account, paywall or access-control bypass.</p></div>
-      </section>
+      
       <footer><p>Use only media you own or are authorized to download. Source availability, provider terms and permissions apply. The backend must be deployed separately; GitHub Pages hosts only the frontend.</p><span>ALL-IN-ONE DOWNLOADER</span></footer>
     </main>
   );

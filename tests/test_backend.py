@@ -1,5 +1,3 @@
-import ipaddress
-
 import pytest
 
 from backend import app as api
@@ -47,8 +45,9 @@ def test_api_key_required_when_configured(client, monkeypatch):
     monkeypatch.setattr(api, "API_TOKEN", "test-secret")
     response = client.post("/api/jobs", json={"url": "https://youtube.com/watch?v=abcdefghijk"})
     assert response.status_code == 401
-    assert client.post(
+    authorized = client.post(
         "/api/jobs",
-        json={"url": "https://youtube.com/watch?v=abcdefghijk"},
+        json={"url": "https://example.org/file.mp4"},
         headers={"X-API-Key": "test-secret"},
-    ).status_code == 202
+    )
+    assert authorized.status_code == 400

@@ -47,7 +47,7 @@ pip install -r backend/requirements.txt
 python backend/app.py
 ```
 
-The API listens on `http://localhost:8000`. Set the frontend API address in the UI's connection settings or build with `VITE_API_BASE_URL`.
+The API listens on `http://localhost:8000`. For local testing, enter that address in **Backend connection settings**. The deployed website does not use `localhost`.
 
 Before exposing the API publicly:
 1. Set a long random `API_TOKEN`.
@@ -76,11 +76,27 @@ All endpoints except health require `X-API-Key` when `API_TOKEN` is configured.
 
 ## Deployment
 
-- Frontend: https://rayyan-anwar.github.io/all-in-one-downloader/
+### 1. Frontend
+
+GitHub Pages deploys automatically from `main`:
+
+- Website: https://rayyan-anwar.github.io/all-in-one-downloader/
 - Repository: https://github.com/rayyan-anwar/all-in-one-downloader
 - Actions: https://github.com/rayyan-anwar/all-in-one-downloader/actions
 
-The Pages deployment does not deploy the Python API. Configure a separate Python/Docker host and point the frontend to it.
+### 2. Backend API (required for URL downloads)
+
+GitHub Pages cannot run Python, yt-dlp or FFmpeg. This repository includes `render.yaml` for a Render Docker deployment.
+
+1. Sign in to Render and choose **New → Blueprint**.
+2. Connect this GitHub repository and deploy the `render.yaml` blueprint. The API service is created with a generated API token and the correct GitHub Pages CORS origin.
+3. Wait for the service health check to pass. Copy the service URL, for example `https://all-in-one-downloader-api.onrender.com`.
+4. Open the website, expand **Backend connection settings**, paste the API URL, then copy the generated `API_TOKEN` from the Render service environment page into the API key field.
+5. Paste an authorized media URL and start the download.
+
+The API key is not embedded in the public frontend build. It must be entered in the browser session. Free hosting may sleep when idle, so the first request can take longer. The API uses in-memory jobs and temporary local storage; a service restart clears active jobs and completed files. Do not treat this free-tier deployment as durable storage.
+
+If the site reports a connection error, verify `/api/health` on the API URL, the exact `CORS_ORIGINS` value (`https://rayyan-anwar.github.io`), and the API URL/key entered in the website. A `localhost` address only works when the API is running on the same computer.
 
 ## Responsible use
 

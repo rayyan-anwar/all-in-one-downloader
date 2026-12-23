@@ -1,10 +1,10 @@
 # All-in-One Downloader
 
-A focused first release for downloading authorized public media links. The first launch deliberately includes only URL inspection, MP4 video downloads, MP3 audio downloads, quality selection, progress and cancellation. Additional tools will be added in later tested updates.
+A focused first release for downloading authorized public media links. The first launch deliberately includes only direct URL submission, MP4 video downloads, MP3 audio downloads, quality selection, progress and cancellation. Additional tools will be added in later tested updates.
 
 ## First-release features
 
-- Paste a supported public media URL and inspect its title, source and duration.
+- Paste a supported public media URL and start a download directly; no separate inspection step is required.
 - Download video as MP4 with a maximum quality selection from 144p to 2160p (subject to source availability).
 - Download audio as MP3 with a selectable bitrate from 64 to 320 kbps.
 - Show download state, byte progress, transfer speed and ETA when supplied by the source.
@@ -90,8 +90,8 @@ GitHub Pages cannot run Python, yt-dlp or FFmpeg. This repository includes `rend
 
 1. Sign in to Render and choose **New → Blueprint**.
 2. Connect this GitHub repository and deploy the `render.yaml` blueprint. The API service is created with a generated API token and the correct GitHub Pages CORS origin.
-3. Wait for the service health check to pass. Copy the service URL, for example `https://all-in-one-downloader-api.onrender.com`.
-4. Open the website, expand **Backend connection settings**, paste the API URL, then copy the generated `API_TOKEN` from the Render service environment page into the API key field.
+3. Wait for the service health check to pass. Copy the service URL shown on the Render service page.
+4. Open the website, expand **Backend connection settings**, paste the API URL, then copy the generated `API_TOKEN` from the Render service **Environment** page into the API key field. The website keeps this key only in the current browser session; it is not embedded in the public frontend.
 5. Paste an authorized media URL and start the download.
 
 The API key is not embedded in the public frontend build. It must be entered in the browser session. Free hosting may sleep when idle, so the first request can take longer. The API uses in-memory jobs and temporary local storage; a service restart clears active jobs and completed files. Do not treat this free-tier deployment as durable storage.

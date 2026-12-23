@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: all-in-one-downloader-api
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: API_TOKEN
+        generateValue: true
+      - key: CORS_ORIGINS
+        value: https://rayyan-anwar.github.io
+      - key: MAX_MEDIA_DURATION
+        value: "14400"
+      - key: MAX_DOWNLOAD_MB
+        value: "1024"
+      - key: MAX_ACTIVE_JOBS
+        value: "2"
+      - key: JOB_TTL_SECONDS
+        value: "3600"

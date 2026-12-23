@@ -7,8 +7,6 @@ services:
     healthCheckPath: /api/health
     autoDeploy: true
     envVars:
-      - key: API_TOKEN
-        generateValue: true
       - key: CORS_ORIGINS
         value: https://rayyan-anwar.github.io
       - key: MAX_MEDIA_DURATION

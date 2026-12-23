@@ -51,7 +51,8 @@ function App() {
     setBusy(true);
     try {
       const health = await apiFetch('/api/health');
-      if (!health.ok) throw new Error('Downloader server is temporarily unavailable. Please try again.');
+      const healthData = await readJson(health) as { ffmpeg?: boolean };
+      if (!health.ok || healthData.ffmpeg === false) throw new Error('Downloader server is temporarily unavailable. Please try again.');
       const response = await apiFetch('/api/jobs', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url: url.trim(), format, quality })
@@ -79,17 +80,18 @@ function App() {
     if (!job?.id || job.status !== 'complete' || fileBusy) return;
     setFileBusy(true); setError('');
     try {
-      const response = await apiFetch('/api/jobs/' + encodeURIComponent(job.id) + '/file');
-      if (!response.ok) {
-        const data = await readJson(response) as { error?: string };
+      const path = '/api/jobs/' + encodeURIComponent(job.id) + '/file';
+      const check = await apiFetch(path, { method: 'HEAD' });
+      if (!check.ok) {
+        const data = await readJson(check) as { error?: string };
         throw new Error(data.error || 'The file is no longer available. Run the download again.');
       }
-      const blob = await response.blob(); const objectUrl = URL.createObjectURL(blob);
-      const anchor = document.createElement('a'); anchor.href = objectUrl;
+      const anchor = document.createElement('a');
+      anchor.href = API_BASE + path;
+      anchor.rel = 'noopener';
       anchor.download = job.filename || 'download.' + format;
       document.body.appendChild(anchor); anchor.click(); anchor.remove();
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30000);
-      setNotice('File saved: ' + (job.filename || 'media') + ' (' + bytes(blob.size) + ').');
+      setNotice('Your file download has started. The browser will save the processed media.');
     } catch (err) { setError(err instanceof Error ? err.message : 'File download failed.'); }
     finally { setFileBusy(false); }
   }
@@ -135,7 +137,7 @@ function App() {
             <div className="preview-heading"><span>DOWNLOAD STATUS</span><span className="source-tag">{job.status.toUpperCase()}</span></div>
             <div className="progress-track"><div className="progress-fill" style={{ width: progress + '%' }} /></div>
             <div className="metadata-row"><span>{job.downloaded_bytes ? bytes(job.downloaded_bytes) : 'Preparing…'} / {bytes(job.total_bytes)}</span><span>{job.speed ? bytes(job.speed) + '/s' : 'Speed: —'}</span><span>ETA: {job.eta != null ? job.eta + 's' : '—'}</span></div>
-            {job.status === 'complete' && <button className="primary" onClick={downloadFile} disabled={fileBusy}><Download size={17} /> {fileBusy ? 'Preparing file…' : 'Download file'}</button>}
+            {job.status === 'complete' && <button className="primary" onClick={downloadFile} disabled={fileBusy}><Download size={17} /> {fileBusy ? 'Checking file…' : 'Download file'}</button>}
             {(job.status === 'queued' || job.status === 'downloading' || job.status === 'processing') && <button className="secondary" onClick={cancel}><X size={15} /> Cancel download</button>}
           </div>}
         </div>

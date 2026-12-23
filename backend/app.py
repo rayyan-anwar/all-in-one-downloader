@@ -33,9 +33,9 @@ def require_api_key():
 
 
 ALLOWED_HOSTS = {
-    "youtube.com", "youtu.be", "youtube-nocookie.com",
-    "instagram.com", "tiktok.com", "facebook.com", "fb.watch",
-    "x.com", "twitter.com", "vimeo.com", "dailymotion.com", "dai.ly",
+    "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be", "youtube-nocookie.com",
+    "instagram.com", "www.instagram.com", "tiktok.com", "www.tiktok.com", "facebook.com", "www.facebook.com", "fb.watch",
+    "x.com", "www.x.com", "twitter.com", "www.twitter.com", "vimeo.com", "www.vimeo.com", "dailymotion.com", "www.dailymotion.com", "dai.ly",
 }
 MAX_DURATION = int(os.getenv("MAX_MEDIA_DURATION", "14400"))
 MAX_FILE_MB = int(os.getenv("MAX_DOWNLOAD_MB", "1024"))
@@ -54,7 +54,7 @@ def validate_url(raw: str) -> str:
     if parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.username or parsed.password:
         raise ValueError("Only public HTTP(S) media links are accepted.")
     host = parsed.hostname.rstrip(".").lower()
-    if host not in ALLOWED_HOSTS and not any(host.endswith("." + d) for d in ALLOWED_HOSTS):
+    if host not in ALLOWED_HOSTS:
         raise ValueError("This source is not currently supported.")
     try:
         addresses = {ipaddress.ip_address(item[4][0].split("%")[0]) for item in socket.getaddrinfo(host, None)}

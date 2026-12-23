@@ -24,10 +24,10 @@ A privacy-first media workspace for previewing and saving authorized direct medi
 
 ## Important limitations
 
-This is the currently implemented frontend baseline, not yet the full roadmap product.
+The project now contains the original React frontend plus a self-written Python download API foundation. Backend downloads require the self-hosted API to be running; they are not provided by GitHub Pages alone. The full roadmap is still in progress.
 
 - Not every webpage is a direct media URL. Provider authentication, signed URLs, CORS, DRM, source policies and unsupported codecs can prevent playback or saving.
-- Platform links are not converted into downloadable streams. Use official platform features and only content you own or are authorized to save.
+- Platform download jobs are available through the optional self-hosted yt-dlp API for supported public sources. Source availability, provider terms and permissions still apply. No DRM, account, paywall or access-control bypass is provided.
 - Conversion is limited to browser-supported FFmpeg codecs and source files under 256 MB; large conversions need substantial device memory and can fail on low-memory devices.
 - Direct-link conversion requires source CORS access. YouTube and social-platform previews do not expose a downloadable source stream in this app.
 - Subtitle editing, subtitle burn-in, batch ZIP packaging and pause/resume are not implemented yet. Batch conversion runs sequentially, downloads each output separately and supports retrying failed files. GIF export is available as a basic silent looping conversion profile.
@@ -82,3 +82,29 @@ See [ROADMAP.md](./ROADMAP.md) for the complete product scope, security requirem
 ## Third-party media engine notice
 
 The browser conversion engine loads the FFmpeg WebAssembly core `@ffmpeg/core` 0.12.10 from the unpkg CDN. That core build is distributed under GPL-2.0-or-later and includes external codec libraries. Its corresponding build sources are available from the [ffmpeg.wasm core repository](https://github.com/ffmpegwasm/ffmpeg.wasm-core) and [FFmpeg source repository](https://github.com/FFmpeg/FFmpeg). Review the applicable licenses before redistributing or modifying the media engine.
+
+## Run the self-hosted download API
+
+Requirements: Python 3.12+ and FFmpeg installed on the host.
+
+```bash
+python -m venv .venv
+# Windows: .venv\\Scripts\\activate
+# macOS/Linux: source .venv/bin/activate
+pip install -r backend/requirements.txt
+python backend/app.py
+```
+
+The API listens on `http://localhost:8000`. Set `CORS_ORIGINS` to the exact frontend origin and configure a long random `API_TOKEN` before exposing the service. The frontend asks for that token when starting a backend download. Keep the real token in the backend environment only; never put it in a `VITE_*` variable or commit it.
+
+Docker:
+
+```bash
+cp .env.example .env
+# Edit .env and replace API_TOKEN with a long random secret.
+docker compose up --build
+```
+
+For a deployed frontend, set `VITE_API_BASE_URL` to the HTTPS URL of your secured API at build time. Set the API's `CORS_ORIGINS` to the exact deployed frontend origin. Use a reverse proxy with HTTPS and request-rate limits.
+
+API endpoints: `GET /api/health`, `POST /api/info`, `POST /api/jobs`, `GET /api/jobs/{id}`, `POST /api/jobs/{id}/cancel`, and `GET /api/jobs/{id}/file`. Except health, endpoints require `X-API-Key` when `API_TOKEN` is configured.

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib.util
 import ipaddress
 import os
 import shutil
@@ -133,9 +134,19 @@ def prune_jobs():
 @APP.get("/api/health")
 def health():
     ffmpeg_available = shutil.which("ffmpeg") is not None
-    payload = {"status": "ok" if ffmpeg_available else "degraded",
-               "service": "all-in-one-downloader-api", "ffmpeg": ffmpeg_available}
-    return jsonify(payload), 200 if ffmpeg_available else 503
+    ffprobe_available = shutil.which("ffprobe") is not None
+    deno_available = shutil.which("deno") is not None
+    ejs_available = importlib.util.find_spec("yt_dlp_ejs") is not None
+    ready = all((ffmpeg_available, ffprobe_available, deno_available, ejs_available))
+    payload = {
+        "status": "ok" if ready else "degraded",
+        "service": "all-in-one-downloader-api",
+        "ffmpeg": ffmpeg_available,
+        "ffprobe": ffprobe_available,
+        "deno": deno_available,
+        "yt_dlp_ejs": ejs_available,
+    }
+    return jsonify(payload), 200 if ready else 503
 
 
 @APP.post("/api/info")

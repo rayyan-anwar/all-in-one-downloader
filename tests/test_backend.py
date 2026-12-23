@@ -15,6 +15,15 @@ def test_health_is_public(client):
     assert response.json["status"] == "ok"
 
 
+def test_download_api_does_not_require_a_visitor_key(client, monkeypatch):
+    monkeypatch.setattr(api, "validate_url", lambda value: value)
+    monkeypatch.setattr(api, "MAX_ACTIVE_JOBS", 0)
+    monkeypatch.setattr(api, "request_windows", {})
+    response = client.post("/api/jobs", json={"url": "https://youtube.com/watch?v=abcdefghijk"})
+    assert response.status_code == 429
+    assert "busy" in response.json["error"].lower()
+
+
 def test_rejects_unsupported_hosts(client):
     response = client.post("/api/info", json={"url": "https://example.org/video.mp4"})
     assert response.status_code == 400
@@ -41,13 +50,14 @@ def test_accepts_public_dns_result(monkeypatch):
     assert api.validate_url("https://youtube.com/watch?v=abcdefghijk").startswith("https://")
 
 
-def test_api_key_required_when_configured(client, monkeypatch):
-    monkeypatch.setattr(api, "API_TOKEN", "test-secret")
-    response = client.post("/api/jobs", json={"url": "https://youtube.com/watch?v=abcdefghijk"})
-    assert response.status_code == 401
-    authorized = client.post(
-        "/api/jobs",
-        json={"url": "https://example.org/file.mp4"},
-        headers={"X-API-Key": "test-secret"},
-    )
-    assert authorized.status_code == 400
+def test_download_creation_is_rate_limited(client, monkeypatch):
+    monkeypatch.setattr(api, "validate_url", lambda value: value)
+    monkeypatch.setattr(api, "MAX_ACTIVE_JOBS", 0)
+    monkeypatch.setattr(api, "request_windows", {})
+    for _ in range(5):
+        response = client.post("/api/jobs", json={"url": "https://youtube.com/watch?v=abcdefghijk"})
+        assert response.status_code == 429
+        assert "busy" in response.json["error"].lower()
+    limited = client.post("/api/jobs", json={"url": "https://youtube.com/watch?v=abcdefghijk"})
+    assert limited.status_code == 429
+    assert "limit" in limited.json["error"].lower()

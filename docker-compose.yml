@@ -7,11 +7,10 @@ services:
       - "8000:8000"
     environment:
       PORT: "8000"
-      CORS_ORIGINS: "http://localhost:5173"
+      CORS_ORIGINS: "${CORS_ORIGINS:-http://localhost:5173}"
+      API_TOKEN: "${API_TOKEN:?Set API_TOKEN in your .env file}"
       MAX_MEDIA_DURATION: "14400"
       MAX_DOWNLOAD_MB: "1024"
-    volumes:
-      - downloader-data:/tmp/aio-downloader
     read_only: true
     tmpfs:
       - /tmp:size=2g,mode=1777
@@ -20,5 +19,3 @@ services:
     cap_drop:
       - ALL
 
-volumes:
-  downloader-data:

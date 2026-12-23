@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import ipaddress
 import os
-import secrets
 import shutil
 import socket
 import tempfile
@@ -41,12 +40,25 @@ jobs_lock = threading.RLock()
 job_cancel: dict[str, threading.Event] = {}
 request_windows: dict[tuple[str, str], list[float]] = {}
 rate_lock = threading.Lock()
+rate_counter = 0
+MAX_RATE_KEYS = 10000
+RATE_KEY_TTL = 3600
 
 
 def rate_limited(bucket: str, limit: int, window_seconds: int):
+    global rate_counter
     now = time.monotonic()
     key = (bucket, request.remote_addr or "unknown")
     with rate_lock:
+        rate_counter += 1
+        if rate_counter % 128 == 0:
+            stale = [item for item, stamps in request_windows.items()
+                     if not stamps or now - stamps[-1] >= RATE_KEY_TTL]
+            for item in stale:
+                request_windows.pop(item, None)
+        if key not in request_windows and len(request_windows) >= MAX_RATE_KEYS:
+            oldest = min(request_windows, key=lambda item: request_windows[item][-1] if request_windows[item] else 0)
+            request_windows.pop(oldest, None)
         recent = [stamp for stamp in request_windows.get(key, []) if now - stamp < window_seconds]
         if len(recent) >= limit:
             request_windows[key] = recent
@@ -62,6 +74,12 @@ def validate_url(raw: str) -> str:
     parsed = urlparse(raw.strip())
     if parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.username or parsed.password:
         raise ValueError("Only public HTTP(S) media links are accepted.")
+    try:
+        port = parsed.port
+    except ValueError:
+        raise ValueError("The media URL contains an invalid port.")
+    if port is not None and port != (443 if parsed.scheme == "https" else 80):
+        raise ValueError("Custom ports are not supported.")
     host = parsed.hostname.rstrip(".").lower()
     if host not in ALLOWED_HOSTS:
         raise ValueError("This source is not currently supported.")
@@ -114,7 +132,10 @@ def prune_jobs():
 
 @APP.get("/api/health")
 def health():
-    return jsonify({"status": "ok", "service": "all-in-one-downloader-api"})
+    ffmpeg_available = shutil.which("ffmpeg") is not None
+    payload = {"status": "ok" if ffmpeg_available else "degraded",
+               "service": "all-in-one-downloader-api", "ffmpeg": ffmpeg_available}
+    return jsonify(payload), 200 if ffmpeg_available else 503
 
 
 @APP.post("/api/info")
@@ -183,6 +204,10 @@ def run_download(job_id: str, url: str, fmt: str, quality: str):
         if code != 0 or not outputs:
             raise RuntimeError("The downloader did not produce a completed media file.")
         output = max(outputs, key=lambda p: p.stat().st_mtime)
+        if output.stat().st_size > MAX_FILE_MB * 1024 * 1024:
+            raise RuntimeError("The processed file exceeds the configured size limit.")
+        if cancel.is_set():
+            raise DownloadError("Download cancelled.")
         with jobs_lock:
             if job_id in jobs:
                 jobs[job_id].update({"status": "complete", "filename": output.name, "size": output.stat().st_size})
@@ -195,8 +220,7 @@ def run_download(job_id: str, url: str, fmt: str, quality: str):
                     "status": "cancelled" if cancelled else "error",
                     "error": "Download cancelled." if cancelled else "Download failed. Check source availability, permissions and server FFmpeg.",
                 })
-        if cancel.is_set():
-            shutil.rmtree(folder, ignore_errors=True)
+        shutil.rmtree(folder, ignore_errors=True)
     finally:
         with jobs_lock:
             job_cancel.pop(job_id, None)
@@ -232,6 +256,8 @@ def create_job():
 
 @APP.get("/api/jobs/<job_id>")
 def job_status(job_id):
+    if rate_limited("job_status", 120, 60):
+        return jsonify({"error": "Too many progress requests. Please slow down."}), 429
     with jobs_lock:
         item = jobs.get(job_id)
         if not item:
@@ -241,6 +267,8 @@ def job_status(job_id):
 
 @APP.post("/api/jobs/<job_id>/cancel")
 def cancel_job(job_id):
+    if rate_limited("cancel_job", 10, 60):
+        return jsonify({"error": "Too many cancellation requests."}), 429
     with jobs_lock:
         event = job_cancel.get(job_id)
         if not event:
@@ -251,6 +279,8 @@ def cancel_job(job_id):
 
 @APP.get("/api/jobs/<job_id>/file")
 def download_job_file(job_id):
+    if rate_limited("download_file", 5, 60):
+        return jsonify({"error": "Too many file requests. Please wait."}), 429
     with jobs_lock:
         item = jobs.get(job_id)
         if not item or item.get("status") != "complete":

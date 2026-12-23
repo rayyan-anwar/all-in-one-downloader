@@ -44,3 +44,5 @@ jobs:
         run: pip install -r backend/requirements.txt pytest
       - name: Backend security tests
         run: pytest -q tests/test_backend.py
+      - name: Build production Docker image
+        run: docker build -t all-in-one-downloader-api:test .

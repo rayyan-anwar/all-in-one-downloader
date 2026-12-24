@@ -20,7 +20,7 @@ function bytes(value?: number) {
 }
 function isYouTubeUrl(raw: string) {
   try {
-    const host = new URL(raw.trim()).hostname.toLowerCase().replace(/\\.$/, '');
+    const host = new URL(raw.trim()).hostname.toLowerCase().replace(/\.$/, '');
     return host === 'youtube.com' || host.endsWith('.youtube.com') ||
       host === 'youtu.be' || host === 'youtube-nocookie.com' || host.endsWith('.youtube-nocookie.com');
   } catch { return false; }

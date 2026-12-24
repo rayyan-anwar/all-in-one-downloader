@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Download, Link2, ShieldCheck, X } from 'lucide-react';
+import { RaindropShader } from './components/ui/raindrop-shader';
 
 type Job = {
   id: string; status: 'queued' | 'downloading' | 'processing' | 'complete' | 'error' | 'cancelled';
@@ -118,7 +119,14 @@ function App() {
         <a className="brand" href="#top"><span className="brand-mark"><Download size={20} /></span> All-in-One <span className="brand-light">Downloader</span></a>
         <span className="free-pill"><span /> FREE DOWNLOADER</span>
       </header>
-      <section className="hero" id="top">
+      <section className="hero-stage" id="top">
+        <RaindropShader
+          src="https://assets.aceternity.com/components/window.webp"
+          poster="https://assets.aceternity.com/components/window-still.webp"
+          backdropBlur={30}
+          className="hero-rain-surface"
+        >
+          <div className="hero">
         <div className="eyebrow"><ShieldCheck size={15} /> SIMPLE MEDIA DOWNLOADER</div>
         <h1>Download your media</h1>
         <p className="hero-copy">Paste a supported public video link, choose your format and quality, then download.</p>
@@ -143,6 +151,8 @@ function App() {
         </div>
         <div className="supported"><span>AVAILABLE FORMATS</span><span className="support-chip">MP4 video</span><span className="support-chip">MP3 audio</span><span className="support-chip">Up to 4K*</span></div>
         <p className="fine-print">*Quality depends on the original source. Only download media you own or have permission to save. Some websites or links may not be supported.</p>
+          </div>
+        </RaindropShader>
       </section>
       <footer><p>Free public downloader. No account or API key required. Downloads are processed temporarily and may be removed when the server restarts or expires the job.</p><span>ALL-IN-ONE DOWNLOADER</span></footer>
     </main>

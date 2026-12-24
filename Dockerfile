@@ -16,10 +16,10 @@ RUN useradd --create-home --uid 10001 appuser \
     && mkdir -p /tmp/aio-downloader \
     && chown -R appuser:appuser /app /tmp/aio-downloader /home/appuser
 USER appuser
-# Install the recommended yt-dlp PO-token generation script locally. This is
-# used by the bgutil plugin; it is not exposed as a public network service.
+# Install the BgUtil provider runtime. The HTTP server binds only to loopback
+# and is started by backend/start.sh; it is never exposed publicly.
 RUN git clone --depth 1 --branch ${BGUTIL_VERSION} https://github.com/Brainicism/bgutil-ytdlp-pot-provider.git /home/appuser/bgutil-ytdlp-pot-provider \
     && cd /home/appuser/bgutil-ytdlp-pot-provider/server \
     && deno install --allow-scripts=npm:canvas --frozen
 EXPOSE 8000
-CMD ["sh", "-c", "gunicorn --bind 0.0.0.0:${PORT:-8000} --workers 1 --threads 8 --timeout 0 backend.app:APP"]
+CMD ["sh", "backend/start.sh"]

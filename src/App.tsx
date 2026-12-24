@@ -18,6 +18,13 @@ function bytes(value?: number) {
   while (size >= 1024 && index < units.length - 1) { size /= 1024; index += 1; }
   return size.toFixed(index ? 1 : 0) + ' ' + units[index];
 }
+function isYouTubeUrl(raw: string) {
+  try {
+    const host = new URL(raw.trim()).hostname.toLowerCase().replace(/^www\\./, '');
+    return ['youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be', 'youtube-nocookie.com'].includes(host);
+  } catch { return false; }
+}
+
 async function readJson(response: Response) {
   return response.json().catch(() => ({} as Record<string, unknown>));
 }
@@ -135,6 +142,7 @@ function App() {
             <div className="url-input"><Link2 size={18} /><input value={url} onChange={event => setUrl(event.target.value)} onKeyDown={event => event.key === 'Enter' && !busy && startDownload()} placeholder="Paste video link here…" aria-label="Video or audio URL" autoComplete="url" /></div>
             <button className="primary" onClick={startDownload} disabled={busy}><Download size={17} /> {busy ? 'Downloading…' : 'Download'}</button>
           </div>
+          {isYouTubeUrl(url) && <div className="message" role="status"><AlertCircle size={16} />YouTube may block requests from this server. If that happens, this website cannot complete the download. This is a server-side restriction, not a problem with your link or selected quality. Try another supported source.</div>}
           <div className="format-selector">
             <div><label htmlFor="format">Format</label><select id="format" value={format} onChange={event => { const next = event.target.value as 'mp4' | 'mp3'; setFormat(next); setQuality(next === 'mp4' ? '1080' : '192'); }}><option value="mp4">MP4 video</option><option value="mp3">MP3 audio</option></select></div>
             <div><label htmlFor="quality">{format === 'mp4' ? 'Video quality' : 'Audio bitrate'}</label><select id="quality" value={quality} onChange={event => setQuality(event.target.value)}>{(format === 'mp4' ? VIDEO_QUALITIES : AUDIO_QUALITIES).map(value => <option key={value} value={value}>{format === 'mp4' ? (value === '1440' ? '2K (1440p)' : value === '2160' ? '4K (2160p)' : value + 'p') : value + ' kbps'}</option>)}</select></div>

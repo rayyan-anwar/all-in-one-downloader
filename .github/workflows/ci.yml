@@ -79,7 +79,7 @@ jobs:
 
           base = os.environ["API_BASE_URL"].rstrip("/")
           video = os.environ["TEST_VIDEO_URL"]
-          expected_provider = "bgutil-ytdlp-pot-provider-2.0.2/youtubepot-bgutilhttp+web_embedded+vimeo-e2e"
+          expected_provider = "bgutil-ytdlp-pot-provider-2.0.2/youtubepot-bgutilhttp+web_embedded+curlcffi"
 
           def call(path, method="GET", payload=None, timeout=45):
               data = None if payload is None else json.dumps(payload).encode()
@@ -100,7 +100,8 @@ jobs:
                   health = json.loads(body)
                   if (status == 200 and health.get("status") == "ok"
                           and health.get("youtube_po_token_provider") == expected_provider
-                          and health.get("bgutil_http_server") is True):
+                          and health.get("bgutil_http_server") is True
+                  and health.get("curl_cffi") is True):
                       print("Production health check passed:", health)
                       break
               except Exception as exc:

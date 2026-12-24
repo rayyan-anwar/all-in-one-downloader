@@ -65,7 +65,7 @@ jobs:
     steps:
       - name: Test live YouTube MP4 and MP3 downloads
         env:
-          API_BASE_URL: https://all-in-one-downloader-api-77zq.onrender.com
+          API_BASE_URL: https://all-in-one-downloader-api-recovery.onrender.com
           TEST_VIDEO_URL: https://vimeo.com/1084537
           YOUTUBE_RESTRICTED_URL: https://www.youtube.com/watch?v=YE7VzlLtp-4
         run: |

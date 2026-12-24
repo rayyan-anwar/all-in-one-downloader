@@ -380,3 +380,47 @@ footer p, footer span { color: #788592; }
 @media (prefers-reduced-motion: reduce) {
   .raindrop-canvas { display: none; }
 }
+
+
+/* Neutral graphite theme: remove blue accents throughout the interface. */
+:root {
+  --mint: #343a40;
+  --violet: #343a40;
+  --blue: #343a40;
+}
+.brand-mark,
+.primary,
+.progress-fill {
+  background: #343a40;
+}
+h1 span {
+  color: #343a40;
+  -webkit-text-fill-color: #343a40;
+}
+.eyebrow svg,
+.feature-icon,
+.activity-item svg,
+.platform-card a {
+  color: #4b5560;
+}
+.feature-icon {
+  background: #eef0f2;
+}
+.url-input:focus-within {
+  border-color: #69737d;
+  box-shadow: 0 0 0 3px rgba(52,58,64,.09);
+}
+.primary:hover {
+  background: #20252a;
+  box-shadow: 0 5px 14px rgba(32,37,42,.12);
+}
+.format-selector select:focus,
+.text-button:hover,
+.compact-input:focus {
+  border-color: #69737d;
+  outline-color: #69737d;
+}
+.source-tag {
+  color: #46515b;
+  background: #eef0f2;
+}

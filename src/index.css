@@ -467,10 +467,10 @@ body {
   background: #11100f;
   box-shadow: 0 24px 70px rgba(0,0,0,.55), inset 0 1px rgba(255,255,255,.035);
 }
-.raindrop-poster { opacity: .12; filter: grayscale(1) sepia(.25) brightness(.55); }
-.raindrop-canvas { opacity: .12; }
+.raindrop-poster { opacity: .34; filter: grayscale(1) sepia(.28) brightness(.72); }
+.raindrop-canvas { opacity: .72; }
 .raindrop-shader::after {
-  background: linear-gradient(180deg, rgba(10,9,8,.78), rgba(10,9,8,.94));
+  background: linear-gradient(180deg, rgba(10,9,8,.20), rgba(10,9,8,.48));
 }
 .eyebrow {
   color: #c3ad98;

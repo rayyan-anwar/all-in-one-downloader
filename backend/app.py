@@ -31,13 +31,13 @@ MAX_ACTIVE_JOBS = int(os.getenv("MAX_ACTIVE_JOBS", "3"))
 JOB_TTL = int(os.getenv("JOB_TTL_SECONDS", "3600"))
 DOWNLOAD_ROOT = Path(os.getenv("DOWNLOAD_DIR", tempfile.gettempdir())) / "aio-downloader"
 DOWNLOAD_ROOT.mkdir(parents=True, exist_ok=True)
-BGUTIL_PROVIDER_CONFIG = "bgutil-ytdlp-pot-provider-2.0.2/youtubepot-bgutilhttp+web_embedded+curlcffi+blender-e2e"
+BGUTIL_PROVIDER_CONFIG = "bgutil-ytdlp-pot-provider-2.0.2/youtubepot-bgutilhttp+web_embedded+curlcffi+peertube-e2e"
 
 ALLOWED_HOSTS = {
     "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be", "youtube-nocookie.com",
     "instagram.com", "www.instagram.com", "tiktok.com", "www.tiktok.com", "facebook.com", "www.facebook.com", "fb.watch",
     "x.com", "www.x.com", "twitter.com", "www.twitter.com", "vimeo.com", "www.vimeo.com", "dailymotion.com", "www.dailymotion.com", "dai.ly",
-    "download.blender.org",
+    "download.blender.org", "video.blender.org",
 }
 jobs: dict[str, dict] = {}
 jobs_lock = threading.RLock()

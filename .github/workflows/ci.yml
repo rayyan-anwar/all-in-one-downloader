@@ -66,7 +66,7 @@ jobs:
       - name: Test live YouTube MP4 and MP3 downloads
         env:
           API_BASE_URL: https://all-in-one-downloader-api-recovery.onrender.com
-          TEST_VIDEO_URL: https://vimeo.com/1084537
+          TEST_VIDEO_URL: https://www.dailymotion.com/video/x6nqmd
           YOUTUBE_RESTRICTED_URL: https://www.youtube.com/watch?v=YE7VzlLtp-4
         run: |
           python - <<'PY'
@@ -109,8 +109,8 @@ jobs:
           else:
               raise SystemExit("Timed out waiting for provider-enabled production backend.")
 
-          # Big Buck Bunny on Vimeo is released under Creative Commons Attribution.
-          print("E2E source: Big Buck Bunny — Blender Foundation, CC BY.")
+          # Big Buck Bunny test upload on Dailymotion; underlying Blender film is CC BY.
+          print("E2E source: Big Buck Bunny — Blender Foundation open movie.")
           status, _, body = call("/api/info", "POST", {"url": video})
           info = json.loads(body)
           if status != 200 or not info.get("id") or not info.get("formats"):

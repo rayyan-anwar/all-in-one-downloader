@@ -32,6 +32,19 @@ JOB_TTL = int(os.getenv("JOB_TTL_SECONDS", "3600"))
 DOWNLOAD_ROOT = Path(os.getenv("DOWNLOAD_DIR", tempfile.gettempdir())) / "aio-downloader"
 DOWNLOAD_ROOT.mkdir(parents=True, exist_ok=True)
 BGUTIL_PROVIDER_CONFIG = "bgutil-ytdlp-pot-provider-2.0.2/youtubepot-bgutilhttp+web_embedded+curlcffi"
+YOUTUBE_ACCESS_ERROR = (
+    "YouTube is refusing this server's request (sign-in/anti-bot restriction). "
+    "This is not caused by your link or selected quality. This downloader cannot bypass "
+    "YouTube's access checks. Try another supported source, or use YouTube's official "
+    "export options for content you own."
+)
+
+
+def is_youtube_url(raw: str) -> bool:
+    host = (urlparse(raw).hostname or "").lower().rstrip(".")
+    return host == "youtube.com" or host.endswith(".youtube.com") or host in {
+        "youtu.be", "youtube-nocookie.com"
+    } or host.endswith(".youtube-nocookie.com")
 
 ALLOWED_HOSTS = {
     "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be", "youtube-nocookie.com",
@@ -208,8 +221,8 @@ def info():
     except DownloadError as exc:
         APP.logger.warning("Media inspection failed: %s", exc)
         message = str(exc).lower()
-        if "sign in to confirm" in message or "login_required" in message:
-            user_error = "YouTube is requiring sign-in for requests from this server. This downloader does not use account cookies or bypass login requirements. Try another publicly accessible source."
+        if "sign in to confirm" in message or "login_required" in message or ("429" in message and is_youtube_url(url)):
+            user_error = YOUTUBE_ACCESS_ERROR
         else:
             user_error = "The source could not be inspected. Check availability and permissions."
         return jsonify({"error": user_error}), 422
@@ -275,8 +288,8 @@ def run_download(job_id: str, url: str, fmt: str, quality: str):
         if cancel.is_set():
             user_error = "Download cancelled."
             final_status = "cancelled"
-        elif "sign in to confirm" in message or "login_required" in message:
-            user_error = "YouTube is requiring sign-in for requests from this server. This downloader does not use account cookies or bypass login requirements. Try another publicly accessible source."
+        elif "sign in to confirm" in message or "login_required" in message or ("429" in message and is_youtube_url(url)):
+            user_error = YOUTUBE_ACCESS_ERROR
             final_status = "error"
         elif "failed to extract any player response" in message or "no player response" in message:
             user_error = "YouTube did not return a playable stream to this server. This can be a temporary YouTube restriction or a server-IP limitation. Try again later or use another supported source."

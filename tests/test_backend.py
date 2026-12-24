@@ -122,3 +122,10 @@ def test_video_selector_never_exceeds_requested_maximum_height():
     assert "bestvideo[height<=720]" in selector
     assert "best[height<=720]" in selector
     assert not selector.endswith("/best")
+
+
+def test_video_selector_supports_2k_and_4k_caps():
+    for quality in ("1440", "2160"):
+        selector = api.video_format_selector(quality)
+        assert f"bestvideo[height<={quality}]" in selector
+        assert f"best[height<={quality}]" in selector

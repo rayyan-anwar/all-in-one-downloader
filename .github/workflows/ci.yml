@@ -56,3 +56,99 @@ jobs:
           done
           docker logs downloader-api-smoke
           exit 1
+
+  production-e2e:
+    if: contains(github.event.head_commit.message, '[e2e]')
+    needs: [verify, backend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Test live YouTube MP4 and MP3 downloads
+        env:
+          API_BASE_URL: https://all-in-one-downloader-api-77zq.onrender.com
+          TEST_VIDEO_URL: https://www.youtube.com/watch?v=YE7VzlLtp-4
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import pathlib
+          import time
+          import urllib.error
+          import urllib.request
+
+          base = os.environ["API_BASE_URL"].rstrip("/")
+          video = os.environ["TEST_VIDEO_URL"]
+          expected_provider = "bgutil-ytdlp-pot-provider-2.0.2/youtubepot-bgutilscript"
+
+          def call(path, method="GET", payload=None, timeout=45):
+              data = None if payload is None else json.dumps(payload).encode()
+              headers = {"Content-Type": "application/json"} if data is not None else {}
+              req = urllib.request.Request(base + path, data=data, headers=headers, method=method)
+              try:
+                  with urllib.request.urlopen(req, timeout=timeout) as response:
+                      return response.status, response.headers, response.read()
+              except urllib.error.HTTPError as exc:
+                  body = exc.read()
+                  raise RuntimeError(f"{method} {path} returned HTTP {exc.code}: {body[:1000]!r}") from exc
+
+          # Wait for the exact provider-enabled build, not merely the previous healthy release.
+          deadline = time.time() + 1200
+          while time.time() < deadline:
+              try:
+                  status, _, body = call("/api/health", timeout=20)
+                  health = json.loads(body)
+                  if (status == 200 and health.get("status") == "ok"
+                          and health.get("youtube_po_token_provider") == expected_provider
+                          and health.get("bgutil_script") is True):
+                      print("Production health check passed:", health)
+                      break
+              except Exception as exc:
+                  print("Waiting for provider-enabled production deploy:", exc)
+              time.sleep(10)
+          else:
+              raise SystemExit("Timed out waiting for provider-enabled production backend.")
+
+          # Big Buck Bunny is released by Blender under CC BY 3.0.
+          print("E2E source: Big Buck Bunny — Blender Foundation, CC BY 3.0.")
+          status, _, body = call("/api/info", "POST", {"url": video})
+          info = json.loads(body)
+          if status != 200 or not info.get("id") or not info.get("formats"):
+              raise SystemExit(f"Media inspection failed: {info}")
+          print("Media inspection passed:", info.get("title"), "formats:", len(info["formats"]))
+
+          for fmt, quality in (("mp4", "360"), ("mp3", "128")):
+              status, _, body = call("/api/jobs", "POST", {
+                  "url": video, "format": fmt, "quality": quality
+              })
+              job = json.loads(body)
+              if status != 202 or not job.get("id"):
+                  raise SystemExit(f"{fmt.upper()} job creation failed: {job}")
+              job_id = job["id"]
+              print(f"{fmt.upper()} job accepted:", job_id)
+
+              job_deadline = time.time() + 1200
+              while time.time() < job_deadline:
+                  _, _, body = call(f"/api/jobs/{job_id}")
+                  state = json.loads(body)
+                  if state.get("status") == "complete":
+                      break
+                  if state.get("status") in ("error", "cancelled"):
+                      raise SystemExit(f"{fmt.upper()} job failed: {state}")
+                  time.sleep(5)
+              else:
+                  raise SystemExit(f"{fmt.upper()} job timed out.")
+
+              _, headers, file_bytes = call(f"/api/jobs/{job_id}/file", timeout=180)
+              filename = state.get("filename", "")
+              if not filename.lower().endswith("." + fmt) or len(file_bytes) < 1024:
+                  raise SystemExit(f"{fmt.upper()} output invalid: {filename}, {len(file_bytes)} bytes")
+              if fmt == "mp4" and b"ftyp" not in file_bytes[:64]:
+                  raise SystemExit("MP4 output is missing the expected ISO-BMFF ftyp signature.")
+              if fmt == "mp3":
+                  has_id3 = file_bytes[:3] == b"ID3"
+                  has_frame_sync = len(file_bytes) > 2 and file_bytes[0] == 0xFF and (file_bytes[1] & 0xE0) == 0xE0
+                  if not (has_id3 or has_frame_sync):
+                      raise SystemExit("MP3 output is missing an ID3 tag or MPEG audio frame sync.")
+              print(f"{fmt.upper()} download passed: {filename}, {len(file_bytes)} bytes")
+          print("PRODUCTION E2E PASSED: YouTube inspection, MP4 download, MP3 conversion and file delivery.")
+          PY

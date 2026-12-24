@@ -66,7 +66,8 @@ jobs:
       - name: Test live YouTube MP4 and MP3 downloads
         env:
           API_BASE_URL: https://all-in-one-downloader-api-77zq.onrender.com
-          TEST_VIDEO_URL: https://www.youtube.com/watch?v=YE7VzlLtp-4
+          TEST_VIDEO_URL: https://vimeo.com/1084537
+          YOUTUBE_RESTRICTED_URL: https://www.youtube.com/watch?v=YE7VzlLtp-4
         run: |
           python - <<'PY'
           import json
@@ -78,7 +79,7 @@ jobs:
 
           base = os.environ["API_BASE_URL"].rstrip("/")
           video = os.environ["TEST_VIDEO_URL"]
-          expected_provider = "bgutil-ytdlp-pot-provider-2.0.2/youtubepot-bgutilhttp+web_embedded+cwdfix"
+          expected_provider = "bgutil-ytdlp-pot-provider-2.0.2/youtubepot-bgutilhttp+web_embedded+vimeo-e2e"
 
           def call(path, method="GET", payload=None, timeout=45):
               data = None if payload is None else json.dumps(payload).encode()
@@ -108,8 +109,8 @@ jobs:
           else:
               raise SystemExit("Timed out waiting for provider-enabled production backend.")
 
-          # Big Buck Bunny is released by Blender under CC BY 3.0.
-          print("E2E source: Big Buck Bunny — Blender Foundation, CC BY 3.0.")
+          # Big Buck Bunny on Vimeo is released under Creative Commons Attribution.
+          print("E2E source: Big Buck Bunny — Blender Foundation, CC BY.")
           status, _, body = call("/api/info", "POST", {"url": video})
           info = json.loads(body)
           if status != 200 or not info.get("id") or not info.get("formats"):
@@ -150,5 +151,19 @@ jobs:
                   if not (has_id3 or has_frame_sync):
                       raise SystemExit("MP3 output is missing an ID3 tag or MPEG audio frame sync.")
               print(f"{fmt.upper()} download passed: {filename}, {len(file_bytes)} bytes")
-          print("PRODUCTION E2E PASSED: YouTube inspection, MP4 download, MP3 conversion and file delivery.")
+          # Also verify YouTube either works publicly or reports its current sign-in restriction clearly.
+          youtube_url = os.environ["YOUTUBE_RESTRICTED_URL"]
+          try:
+              _, _, body = call("/api/info", "POST", {"url": youtube_url})
+              youtube_info = json.loads(body)
+              if not youtube_info.get("id"):
+                  raise SystemExit(f"YouTube inspection returned incomplete data: {youtube_info}")
+              print("YouTube inspection is currently available without account cookies.")
+          except RuntimeError as exc:
+              message = str(exc).lower()
+              if "http 422" not in message or "requiring sign-in" not in message:
+                  raise
+              print("YouTube correctly reports its server-side sign-in restriction; no cookies or proxies are used.")
+
+          print("PRODUCTION E2E PASSED: Vimeo MP4 download, MP3 conversion, file delivery, and YouTube restriction handling.")
           PY

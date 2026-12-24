@@ -27,4 +27,5 @@ if [ "$ready" -ne 1 ]; then
     exit 1
 fi
 
-exec gunicorn --bind "0.0.0.0:${PORT:-8000}" --workers 1 --threads 8 --timeout 0 backend.app:APP
+cd /app
+exec gunicorn --chdir /app --bind "0.0.0.0:${PORT:-8000}" --workers 1 --threads 8 --timeout 0 backend.app:APP

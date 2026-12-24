@@ -21,6 +21,8 @@ def test_health_is_public(client, monkeypatch):
     assert response.json["ffprobe"] is True
     assert response.json["deno"] is True
     assert response.json["yt_dlp_ejs"] is True
+    assert response.json["bgutil_script"] is True
+    assert response.json["youtube_po_token_provider"] == api.BGUTIL_PROVIDER_CONFIG
 
 
 def test_health_fails_when_a_media_dependency_is_missing(client, monkeypatch):

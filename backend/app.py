@@ -31,7 +31,7 @@ MAX_ACTIVE_JOBS = int(os.getenv("MAX_ACTIVE_JOBS", "3"))
 JOB_TTL = int(os.getenv("JOB_TTL_SECONDS", "3600"))
 DOWNLOAD_ROOT = Path(os.getenv("DOWNLOAD_DIR", tempfile.gettempdir())) / "aio-downloader"
 DOWNLOAD_ROOT.mkdir(parents=True, exist_ok=True)
-BGUTIL_PROVIDER_CONFIG = "bgutil-ytdlp-pot-provider-2.0.2/youtubepot-bgutilhttp+web_embedded+curlcffi+peertube-e2e"
+BGUTIL_PROVIDER_CONFIG = "bgutil-ytdlp-pot-provider-2.0.2/youtubepot-bgutilhttp+web_embedded+curlcffi"
 
 ALLOWED_HOSTS = {
     "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be", "youtube-nocookie.com",
@@ -94,6 +94,9 @@ def validate_url(raw: str) -> str:
     if not addresses or any(not address.is_global for address in addresses):
         raise ValueError("Private or non-public network destinations are blocked.")
     return parsed.geturl()
+
+
+MP3_FORMAT_SELECTOR = "bestaudio/best[height<=360]"
 
 
 def video_format_selector(quality: str) -> str:
@@ -238,7 +241,7 @@ def run_download(job_id: str, url: str, fmt: str, quality: str):
                 current["status"] = "processing"
 
     if fmt == "mp3":
-        selector = "bestaudio/best"
+        selector = MP3_FORMAT_SELECTOR
         postprocessors = [{"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": quality}]
     else:
         selector = video_format_selector(quality)

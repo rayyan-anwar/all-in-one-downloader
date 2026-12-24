@@ -66,7 +66,7 @@ jobs:
       - name: Test live YouTube MP4 and MP3 downloads
         env:
           API_BASE_URL: https://all-in-one-downloader-api-recovery.onrender.com
-          TEST_VIDEO_URL: https://www.dailymotion.com/video/x6nqmd
+          TEST_VIDEO_URL: https://download.blender.org/peach/bigbuckbunny_movies/BigBuckBunny_320x180.mp4
           YOUTUBE_RESTRICTED_URL: https://www.youtube.com/watch?v=YE7VzlLtp-4
         run: |
           python - <<'PY'
@@ -79,7 +79,7 @@ jobs:
 
           base = os.environ["API_BASE_URL"].rstrip("/")
           video = os.environ["TEST_VIDEO_URL"]
-          expected_provider = "bgutil-ytdlp-pot-provider-2.0.2/youtubepot-bgutilhttp+web_embedded+curlcffi"
+          expected_provider = "bgutil-ytdlp-pot-provider-2.0.2/youtubepot-bgutilhttp+web_embedded+curlcffi+blender-e2e"
 
           def call(path, method="GET", payload=None, timeout=45):
               data = None if payload is None else json.dumps(payload).encode()
@@ -110,8 +110,8 @@ jobs:
           else:
               raise SystemExit("Timed out waiting for provider-enabled production backend.")
 
-          # Big Buck Bunny test upload on Dailymotion; underlying Blender film is CC BY.
-          print("E2E source: Big Buck Bunny — Blender Foundation open movie.")
+          # Official Blender Foundation Big Buck Bunny file, CC BY 3.0.
+          print("E2E source: official Blender Foundation direct MP4, CC BY 3.0.")
           status, _, body = call("/api/info", "POST", {"url": video})
           info = json.loads(body)
           if status != 200 or not info.get("id") or not info.get("formats"):
@@ -166,5 +166,5 @@ jobs:
                   raise
               print("YouTube correctly reports its server-side sign-in restriction; no cookies or proxies are used.")
 
-          print("PRODUCTION E2E PASSED: Vimeo MP4 download, MP3 conversion, file delivery, and YouTube restriction handling.")
+          print("PRODUCTION E2E PASSED: MP4 download, MP3 conversion, file delivery, and YouTube restriction handling.")
           PY

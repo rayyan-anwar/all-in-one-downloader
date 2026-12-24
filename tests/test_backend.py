@@ -129,3 +129,25 @@ def test_video_selector_supports_2k_and_4k_caps():
         selector = api.video_format_selector(quality)
         assert f"bestvideo[height<={quality}]" in selector
         assert f"best[height<={quality}]" in selector
+
+
+
+def test_youtube_access_error_is_specific_and_does_not_offer_bypass():
+    assert "not caused by your link or selected quality" in api.YOUTUBE_ACCESS_ERROR
+    assert "cannot bypass" in api.YOUTUBE_ACCESS_ERROR
+
+
+@pytest.mark.parametrize("url", [
+    "https://youtube.com/watch?v=abcdefghijk",
+    "https://www.youtube.com/watch?v=abcdefghijk",
+    "https://m.youtube.com/watch?v=abcdefghijk",
+    "https://music.youtube.com/watch?v=abcdefghijk",
+    "https://youtu.be/abcdefghijk",
+    "https://www.youtube-nocookie.com/embed/abcdefghijk",
+])
+def test_detects_youtube_hosts(url):
+    assert api.is_youtube_url(url)
+
+
+def test_does_not_classify_unrelated_host_as_youtube():
+    assert not api.is_youtube_url("https://notyoutube.com/video")

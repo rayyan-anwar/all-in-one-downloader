@@ -316,7 +316,7 @@ def create_job():
         quality = str(body.get("quality", "1080"))
         if fmt not in ("mp4", "mp3"):
             return jsonify({"error": "Choose MP4 or MP3 output."}), 400
-        if fmt == "mp4" and quality not in ("144", "240", "360", "480", "720", "1080", "2160"):
+        if fmt == "mp4" and quality not in ("144", "240", "360", "480", "720", "1080", "1440", "2160"):
             return jsonify({"error": "Unsupported video quality."}), 400
         if fmt == "mp3" and quality not in ("64", "128", "192", "256", "320"):
             return jsonify({"error": "Unsupported audio bitrate."}), 400

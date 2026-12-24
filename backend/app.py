@@ -30,6 +30,7 @@ MAX_ACTIVE_JOBS = int(os.getenv("MAX_ACTIVE_JOBS", "3"))
 JOB_TTL = int(os.getenv("JOB_TTL_SECONDS", "3600"))
 DOWNLOAD_ROOT = Path(os.getenv("DOWNLOAD_DIR", tempfile.gettempdir())) / "aio-downloader"
 DOWNLOAD_ROOT.mkdir(parents=True, exist_ok=True)
+BGUTIL_SERVER_SCRIPT = Path("/home/appuser/bgutil-ytdlp-pot-provider/server/src/generate_once.ts")
 
 ALLOWED_HOSTS = {
     "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be", "youtube-nocookie.com",
@@ -154,8 +155,7 @@ def health():
     ffprobe_available = shutil.which("ffprobe") is not None
     deno_available = shutil.which("deno") is not None
     ejs_available = importlib.util.find_spec("yt_dlp_ejs") is not None
-    bgutil_script_available = (Path("/home/appuser/bgutil-ytdlp-pot-provider/server").is_dir()
-                               and Path("/home/appuser/bgutil-ytdlp-pot-provider/server/src/generate_once.ts").is_file())
+    bgutil_script_available = BGUTIL_SERVER_SCRIPT.is_file()
     try:
         with tempfile.NamedTemporaryFile(prefix=".health-", dir=DOWNLOAD_ROOT, delete=True):
             download_dir_writable = True

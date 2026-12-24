@@ -31,7 +31,7 @@ MAX_ACTIVE_JOBS = int(os.getenv("MAX_ACTIVE_JOBS", "3"))
 JOB_TTL = int(os.getenv("JOB_TTL_SECONDS", "3600"))
 DOWNLOAD_ROOT = Path(os.getenv("DOWNLOAD_DIR", tempfile.gettempdir())) / "aio-downloader"
 DOWNLOAD_ROOT.mkdir(parents=True, exist_ok=True)
-BGUTIL_PROVIDER_CONFIG = "bgutil-ytdlp-pot-provider-2.0.2/youtubepot-bgutilhttp+web_embedded+cdnode"
+BGUTIL_PROVIDER_CONFIG = "bgutil-ytdlp-pot-provider-2.0.2/youtubepot-bgutilhttp+web_embedded+healthfix"
 
 ALLOWED_HOSTS = {
     "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be", "youtube-nocookie.com",
@@ -150,7 +150,6 @@ def prune_jobs():
             shutil.rmtree(DOWNLOAD_ROOT / key, ignore_errors=True)
 
 
-@APP.get("/api/health")
 def bgutil_http_server_available() -> bool:
     try:
         with urllib.request.urlopen("http://127.0.0.1:4416/ping", timeout=1) as response:
@@ -159,6 +158,7 @@ def bgutil_http_server_available() -> bool:
         return False
 
 
+@APP.get("/api/health")
 def health():
     ffmpeg_available = shutil.which("ffmpeg") is not None
     ffprobe_available = shutil.which("ffprobe") is not None

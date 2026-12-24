@@ -112,8 +112,9 @@ def ydl_options(**extra):
         # its remaining supported public clients.
         "js_runtimes": {"deno": {"path": shutil.which("deno") or "deno"}},
         "extractor_args": {
-            "youtube": {"player_client": ["default", "-web_embedded"]},
-            "youtube-bgutilscript": {"server_home": "/home/appuser/bgutil-ytdlp-pot-provider/server"},
+            # The provider namespace is youtubepot-bgutilscript (not youtube-bgutilscript).
+            "youtube": {"player_client": ["mweb", "tv", "web_safari"]},
+            "youtubepot-bgutilscript": {"server_home": "/home/appuser/bgutil-ytdlp-pot-provider/server"},
         },
         "ffmpeg_location": shutil.which("ffmpeg"),
         **extra,
@@ -153,12 +154,14 @@ def health():
     ffprobe_available = shutil.which("ffprobe") is not None
     deno_available = shutil.which("deno") is not None
     ejs_available = importlib.util.find_spec("yt_dlp_ejs") is not None
+    bgutil_script_available = (Path("/home/appuser/bgutil-ytdlp-pot-provider/server").is_dir()
+                               and Path("/home/appuser/bgutil-ytdlp-pot-provider/server/src/generate_once.ts").is_file())
     try:
         with tempfile.NamedTemporaryFile(prefix=".health-", dir=DOWNLOAD_ROOT, delete=True):
             download_dir_writable = True
     except OSError:
         download_dir_writable = False
-    ready = all((ffmpeg_available, ffprobe_available, deno_available, ejs_available, download_dir_writable))
+    ready = all((ffmpeg_available, ffprobe_available, deno_available, ejs_available, bgutil_script_available, download_dir_writable))
     payload = {
         "status": "ok" if ready else "degraded",
         "service": "all-in-one-downloader-api",
@@ -166,6 +169,7 @@ def health():
         "ffprobe": ffprobe_available,
         "deno": deno_available,
         "yt_dlp_ejs": ejs_available,
+        "bgutil_script": bgutil_script_available,
         "download_dir_writable": download_dir_writable,
     }
     return jsonify(payload), 200 if ready else 503

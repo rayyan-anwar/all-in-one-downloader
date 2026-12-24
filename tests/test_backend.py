@@ -104,6 +104,12 @@ def test_ytdlp_ejs_dependency_is_installed():
     assert api.importlib.util.find_spec("yt_dlp_ejs") is not None
 
 
+def test_ytdlp_uses_bgutil_po_token_provider():
+    options = api.ydl_options()
+    assert options["extractor_args"]["youtubepot-bgutilscript"]["server_home"].endswith("/server")
+    assert options["extractor_args"]["youtube"]["player_client"] == ["mweb", "tv", "web_safari"]
+
+
 def test_video_selector_never_exceeds_requested_maximum_height():
     selector = api.video_format_selector("720")
     assert "bestvideo[height<=720]" in selector

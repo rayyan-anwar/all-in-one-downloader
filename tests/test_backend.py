@@ -13,7 +13,7 @@ def client(monkeypatch):
 def test_health_is_public(client, monkeypatch):
     monkeypatch.setattr(api.shutil, "which", lambda name: f"/usr/bin/{name}" if name in ("ffmpeg", "ffprobe", "deno") else None)
     monkeypatch.setattr(api.importlib.util, "find_spec", lambda _name: object())
-    monkeypatch.setattr(api, "BGUTIL_SERVER_SCRIPT", api.Path(__file__))
+    monkeypatch.setattr(api, "bgutil_http_server_available", lambda: True)
     response = client.get("/api/health")
     assert response.status_code == 200
     assert response.json["status"] == "ok"
@@ -21,7 +21,7 @@ def test_health_is_public(client, monkeypatch):
     assert response.json["ffprobe"] is True
     assert response.json["deno"] is True
     assert response.json["yt_dlp_ejs"] is True
-    assert response.json["bgutil_script"] is True
+    assert response.json["bgutil_http_server"] is True
     assert response.json["youtube_po_token_provider"] == api.BGUTIL_PROVIDER_CONFIG
 
 
@@ -108,8 +108,8 @@ def test_ytdlp_ejs_dependency_is_installed():
 
 def test_ytdlp_uses_bgutil_po_token_provider():
     options = api.ydl_options()
-    assert options["extractor_args"]["youtubepot-bgutilscript"]["server_home"].endswith("/server")
-    assert options["extractor_args"]["youtube"]["player_client"] == ["mweb", "tv", "web_safari"]
+    assert options["extractor_args"]["youtubepot-bgutilhttp"]["base_url"] == "http://127.0.0.1:4416"
+    assert options["extractor_args"]["youtube"]["player_client"] == ["web_embedded"]
 
 
 def test_video_selector_never_exceeds_requested_maximum_height():

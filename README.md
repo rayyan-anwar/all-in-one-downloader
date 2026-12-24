@@ -64,7 +64,7 @@ GitHub Pages deploys from `main`:
 
 ### Backend
 
-Render deploys the Docker service defined in `render.yaml`. Set `CORS_ORIGINS` to `https://rayyan-anwar.github.io`. Deno plus yt-dlp-ejs are required for full YouTube extraction. FFmpeg and ffprobe are required for MP3 extraction and MP4 merging. The health endpoint checks these runtime dependencies before accepting downloads. The frontend defaults to the current Render API URL.
+Render deploys the Docker service defined in `render.yaml`. The active recovery API endpoint is `https://all-in-one-downloader-api-recovery.onrender.com`. Set `CORS_ORIGINS` to `https://rayyan-anwar.github.io`. Deno plus yt-dlp-ejs are required for full YouTube extraction. FFmpeg and ffprobe are required for MP3 extraction and MP4 merging. The health endpoint checks these runtime dependencies before accepting downloads. The frontend defaults to the current Render API URL.
 
 Render free services may sleep while idle. Jobs and files use in-memory state and temporary local storage; a service restart clears them. One Gunicorn worker is required while job state remains in memory.
 

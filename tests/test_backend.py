@@ -13,6 +13,7 @@ def client(monkeypatch):
 def test_health_is_public(client, monkeypatch):
     monkeypatch.setattr(api.shutil, "which", lambda name: f"/usr/bin/{name}" if name in ("ffmpeg", "ffprobe", "deno") else None)
     monkeypatch.setattr(api.importlib.util, "find_spec", lambda _name: object())
+    monkeypatch.setattr(api, "BGUTIL_SERVER_SCRIPT", api.Path(__file__))
     response = client.get("/api/health")
     assert response.status_code == 200
     assert response.json["status"] == "ok"

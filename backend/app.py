@@ -31,7 +31,7 @@ MAX_ACTIVE_JOBS = int(os.getenv("MAX_ACTIVE_JOBS", "3"))
 JOB_TTL = int(os.getenv("JOB_TTL_SECONDS", "3600"))
 DOWNLOAD_ROOT = Path(os.getenv("DOWNLOAD_DIR", tempfile.gettempdir())) / "aio-downloader"
 DOWNLOAD_ROOT.mkdir(parents=True, exist_ok=True)
-BGUTIL_PROVIDER_CONFIG = "bgutil-ytdlp-pot-provider-2.0.2/youtubepot-bgutilhttp+web_embedded+vimeo-e2e"
+BGUTIL_PROVIDER_CONFIG = "bgutil-ytdlp-pot-provider-2.0.2/youtubepot-bgutilhttp+web_embedded+curlcffi"
 
 ALLOWED_HOSTS = {
     "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be", "youtube-nocookie.com",
@@ -164,13 +164,14 @@ def health():
     ffprobe_available = shutil.which("ffprobe") is not None
     deno_available = shutil.which("deno") is not None
     ejs_available = importlib.util.find_spec("yt_dlp_ejs") is not None
+    curl_cffi_available = importlib.util.find_spec("curl_cffi") is not None
     bgutil_http_available = bgutil_http_server_available()
     try:
         with tempfile.NamedTemporaryFile(prefix=".health-", dir=DOWNLOAD_ROOT, delete=True):
             download_dir_writable = True
     except OSError:
         download_dir_writable = False
-    ready = all((ffmpeg_available, ffprobe_available, deno_available, ejs_available, bgutil_http_available, download_dir_writable))
+    ready = all((ffmpeg_available, ffprobe_available, deno_available, ejs_available, curl_cffi_available, bgutil_http_available, download_dir_writable))
     payload = {
         "status": "ok" if ready else "degraded",
         "service": "all-in-one-downloader-api",
@@ -178,6 +179,7 @@ def health():
         "ffprobe": ffprobe_available,
         "deno": deno_available,
         "yt_dlp_ejs": ejs_available,
+        "curl_cffi": curl_cffi_available,
         "bgutil_http_server": bgutil_http_available,
         "youtube_po_token_provider": BGUTIL_PROVIDER_CONFIG,
         "download_dir_writable": download_dir_writable,

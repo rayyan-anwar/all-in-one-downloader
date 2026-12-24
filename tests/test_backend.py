@@ -107,6 +107,10 @@ def test_ytdlp_ejs_dependency_is_installed():
     assert api.importlib.util.find_spec("yt_dlp_ejs") is not None
 
 
+def test_mp3_fallback_is_capped_at_360p():
+    assert api.MP3_FORMAT_SELECTOR == "bestaudio/best[height<=360]"
+
+
 def test_ytdlp_uses_bgutil_po_token_provider():
     options = api.ydl_options()
     assert options["extractor_args"]["youtubepot-bgutilhttp"]["base_url"] == "http://127.0.0.1:4416"

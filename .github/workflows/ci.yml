@@ -78,7 +78,7 @@ jobs:
 
           base = os.environ["API_BASE_URL"].rstrip("/")
           video = os.environ["TEST_VIDEO_URL"]
-          expected_provider = "bgutil-ytdlp-pot-provider-2.0.2/youtubepot-bgutilscript"
+          expected_provider = "bgutil-ytdlp-pot-provider-2.0.2/youtubepot-bgutilscript+diag1"
 
           def call(path, method="GET", payload=None, timeout=45):
               data = None if payload is None else json.dumps(payload).encode()

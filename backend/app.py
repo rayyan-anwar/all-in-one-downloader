@@ -101,8 +101,9 @@ def video_format_selector(quality: str) -> str:
 
 
 def ydl_options(**extra):
+    verbose = os.getenv("YTDLP_VERBOSE", "0") == "1"
     return {
-        "quiet": True, "no_warnings": True, "noplaylist": True,
+        "quiet": not verbose, "no_warnings": not verbose, "verbose": verbose, "noplaylist": True,
         "socket_timeout": 30, "retries": 3, "fragment_retries": 3,
         "extractor_retries": 3,
         "restrictfilenames": True, "ignoreerrors": False,
@@ -192,7 +193,8 @@ def info():
         return jsonify(public_info(data))
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 400
-    except DownloadError:
+    except DownloadError as exc:
+        APP.logger.warning("Media inspection failed: %s", exc)
         return jsonify({"error": "The source could not be inspected. Check availability and permissions."}), 422
     except Exception:
         APP.logger.exception("Media inspection failed")

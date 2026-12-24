@@ -9,7 +9,7 @@ type Job = {
 };
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'https://all-in-one-downloader-api-recovery.onrender.com').replace(/\/+$/, '');
-const VIDEO_QUALITIES = ['144', '240', '360', '480', '720', '1080', '2160'];
+const VIDEO_QUALITIES = ['144', '240', '360', '480', '720', '1080', '1440', '2160'];
 const AUDIO_QUALITIES = ['64', '128', '192', '256', '320'];
 
 function bytes(value?: number) {
@@ -137,7 +137,7 @@ function App() {
           </div>
           <div className="format-selector">
             <div><label htmlFor="format">Format</label><select id="format" value={format} onChange={event => { const next = event.target.value as 'mp4' | 'mp3'; setFormat(next); setQuality(next === 'mp4' ? '1080' : '192'); }}><option value="mp4">MP4 video</option><option value="mp3">MP3 audio</option></select></div>
-            <div><label htmlFor="quality">{format === 'mp4' ? 'Video quality' : 'Audio bitrate'}</label><select id="quality" value={quality} onChange={event => setQuality(event.target.value)}>{(format === 'mp4' ? VIDEO_QUALITIES : AUDIO_QUALITIES).map(value => <option key={value} value={value}>{format === 'mp4' ? value + 'p' : value + ' kbps'}</option>)}</select></div>
+            <div><label htmlFor="quality">{format === 'mp4' ? 'Video quality' : 'Audio bitrate'}</label><select id="quality" value={quality} onChange={event => setQuality(event.target.value)}>{(format === 'mp4' ? VIDEO_QUALITIES : AUDIO_QUALITIES).map(value => <option key={value} value={value}>{format === 'mp4' ? (value === '1440' ? '2K (1440p)' : value === '2160' ? '4K (2160p)' : value + 'p') : value + ' kbps'}</option>)}</select></div>
           </div>
           {error && <div className="message error" role="alert"><AlertCircle size={16} />{error}</div>}
           {notice && <div className="message" role="status"><CheckCircle2 size={16} />{notice}</div>}

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import urllib.request
 import ipaddress
 import os
 import shutil
@@ -30,8 +31,7 @@ MAX_ACTIVE_JOBS = int(os.getenv("MAX_ACTIVE_JOBS", "3"))
 JOB_TTL = int(os.getenv("JOB_TTL_SECONDS", "3600"))
 DOWNLOAD_ROOT = Path(os.getenv("DOWNLOAD_DIR", tempfile.gettempdir())) / "aio-downloader"
 DOWNLOAD_ROOT.mkdir(parents=True, exist_ok=True)
-BGUTIL_SERVER_SCRIPT = Path("/home/appuser/bgutil-ytdlp-pot-provider/server/src/generate_once.ts")
-BGUTIL_PROVIDER_CONFIG = "bgutil-ytdlp-pot-provider-2.0.2/youtubepot-bgutilscript+diag1"
+BGUTIL_PROVIDER_CONFIG = "bgutil-ytdlp-pot-provider-2.0.2/youtubepot-bgutilhttp+web_embedded"
 
 ALLOWED_HOSTS = {
     "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be", "youtube-nocookie.com",
@@ -115,9 +115,8 @@ def ydl_options(**extra):
         # its remaining supported public clients.
         "js_runtimes": {"deno": {"path": shutil.which("deno") or "deno"}},
         "extractor_args": {
-            # The provider namespace is youtubepot-bgutilscript (not youtube-bgutilscript).
-            "youtube": {"player_client": ["mweb", "tv", "web_safari"]},
-            "youtubepot-bgutilscript": {"server_home": "/home/appuser/bgutil-ytdlp-pot-provider/server"},
+            "youtube": {"player_client": ["web_embedded"]},
+            "youtubepot-bgutilhttp": {"base_url": "http://127.0.0.1:4416"},
         },
         "ffmpeg_location": shutil.which("ffmpeg"),
         **extra,
@@ -152,18 +151,26 @@ def prune_jobs():
 
 
 @APP.get("/api/health")
+def bgutil_http_server_available() -> bool:
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:4416/ping", timeout=1) as response:
+            return response.status == 200
+    except Exception:
+        return False
+
+
 def health():
     ffmpeg_available = shutil.which("ffmpeg") is not None
     ffprobe_available = shutil.which("ffprobe") is not None
     deno_available = shutil.which("deno") is not None
     ejs_available = importlib.util.find_spec("yt_dlp_ejs") is not None
-    bgutil_script_available = BGUTIL_SERVER_SCRIPT.is_file()
+    bgutil_http_available = bgutil_http_server_available()
     try:
         with tempfile.NamedTemporaryFile(prefix=".health-", dir=DOWNLOAD_ROOT, delete=True):
             download_dir_writable = True
     except OSError:
         download_dir_writable = False
-    ready = all((ffmpeg_available, ffprobe_available, deno_available, ejs_available, bgutil_script_available, download_dir_writable))
+    ready = all((ffmpeg_available, ffprobe_available, deno_available, ejs_available, bgutil_http_available, download_dir_writable))
     payload = {
         "status": "ok" if ready else "degraded",
         "service": "all-in-one-downloader-api",
@@ -171,7 +178,7 @@ def health():
         "ffprobe": ffprobe_available,
         "deno": deno_available,
         "yt_dlp_ejs": ejs_available,
-        "bgutil_script": bgutil_script_available,
+        "bgutil_http_server": bgutil_http_available,
         "youtube_po_token_provider": BGUTIL_PROVIDER_CONFIG,
         "download_dir_writable": download_dir_writable,
     }

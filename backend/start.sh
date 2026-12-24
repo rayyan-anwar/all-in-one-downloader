@@ -4,7 +4,8 @@ set -eu
 POT_SERVER="/home/appuser/bgutil-ytdlp-pot-provider/server/src/main.ts"
 POT_URL="http://127.0.0.1:4416"
 
-deno run --allow-all "$POT_SERVER" --host 127.0.0.1 --port 4416 &
+cd /home/appuser/bgutil-ytdlp-pot-provider/server/node_modules
+deno run --allow-all ../src/main.ts --host 127.0.0.1 --port 4416 &
 POT_PID=$!
 
 ready=0

@@ -113,10 +113,9 @@ def ydl_options(**extra):
         "restrictfilenames": True, "ignoreerrors": False,
         "nocheckcertificate": False, "geo_bypass": False,
         "cookiefile": None, "cachedir": False,
-        # Explicitly select the installed JS runtime. The default YouTube client
-        # list currently includes web_embedded, which can fail when YouTube
-        # requires a PO token for that client. Exclude it and let yt-dlp use
-        # its remaining supported public clients.
+        # Explicitly select Deno and the embedded player client. The local
+        # BgUtil HTTP provider supplies PO tokens for this client; YouTube may
+        # still require sign-in for a cloud IP, which is reported without bypassing it.
         "js_runtimes": {"deno": {"path": shutil.which("deno") or "deno"}},
         "extractor_args": {
             "youtube": {"player_client": ["web_embedded"]},

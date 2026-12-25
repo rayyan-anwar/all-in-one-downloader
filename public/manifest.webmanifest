@@ -1,0 +1,20 @@
+{
+  "id": "/all-in-one-downloader/",
+  "name": "All-in-One Downloader",
+  "short_name": "Downloader",
+  "description": "Download supported public media as MP4 or MP3.",
+  "start_url": "/all-in-one-downloader/",
+  "scope": "/all-in-one-downloader/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0b0b0b",
+  "theme_color": "#0b0b0b",
+  "icons": [
+    {
+      "src": "/all-in-one-downloader/infinity-downloader.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

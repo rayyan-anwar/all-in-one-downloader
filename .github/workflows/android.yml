@@ -36,6 +36,8 @@ jobs:
         run: npx cap add android
       - name: Sync Capacitor assets
         run: npx cap sync android
+      - name: Install native on-device YouTube downloader
+        run: node scripts/patch-android-native-downloader.mjs
       - name: Build debug APK
         run: |
           chmod +x android/gradlew

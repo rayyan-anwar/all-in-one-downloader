@@ -63,7 +63,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - name: Test live YouTube MP4 and MP3 downloads
+      - name: Test live MP4/MP3 downloads and YouTube restriction handling
         env:
           API_BASE_URL: https://all-in-one-downloader-api-recovery.onrender.com
           TEST_VIDEO_URL: https://video.blender.org/videos/watch/bf1f3fb5-b119-4f9f-9930-8e20e892b898
@@ -172,7 +172,7 @@ jobs:
               print("YouTube inspection is currently available without account cookies.")
           except RuntimeError as exc:
               message = str(exc).lower()
-              if "http 422" not in message or "requiring sign-in" not in message:
+              if "http 422" not in message or "sign-in/anti-bot restriction" not in message:
                   raise
               print("YouTube correctly reports its server-side sign-in restriction; no cookies or proxies are used.")
 

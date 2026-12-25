@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
+import { Capacitor, registerPlugin, type Plugin, type PluginListenerHandle } from '@capacitor/core';
 import { AlertCircle, CheckCircle2, Download, Link2, ShieldCheck, X } from 'lucide-react';
 import { RaindropShader } from './components/ui/raindrop-shader';
 
 type Job = {
   id: string; status: 'queued' | 'downloading' | 'processing' | 'complete' | 'error' | 'cancelled';
+  progress?: number; localUri?: string;
   downloaded_bytes?: number; total_bytes?: number; speed?: number; eta?: number;
   filename?: string; size?: number; error?: string;
 };
@@ -11,6 +13,13 @@ type Job = {
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'https://all-in-one-downloader-api-recovery.onrender.com').replace(/\/+$/, '');
 const VIDEO_QUALITIES = ['144', '240', '360', '480', '720', '1080', '1440', '2160'];
 const AUDIO_QUALITIES = ['64', '128', '192', '256', '320'];
+
+type NativeProgress = { percent?: number; eta?: number; line?: string };
+interface NativeDownloaderPlugin extends Plugin {
+  download(options: { url: string; format: 'mp4' | 'mp3'; quality: string }): Promise<{ filename: string; size: number; uri: string }>;
+  cancel(): Promise<void>;
+}
+const NativeDownloader = registerPlugin<NativeDownloaderPlugin>('NativeDownloader');
 
 function bytes(value?: number) {
   if (value == null || !Number.isFinite(value)) return '—';
@@ -59,6 +68,26 @@ function App() {
 
     setBusy(true);
     try {
+      // Android APK uses an on-device yt-dlp engine for YouTube so extraction
+      // does not originate from the shared Render server IP.
+      if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android' && isYouTubeUrl(url.trim())) {
+        const nativeId = 'native-' + Date.now();
+        setJob({ id: nativeId, status: 'downloading', progress: 0 });
+        let progressListener: PluginListenerHandle | undefined;
+        try {
+          progressListener = await NativeDownloader.addListener('progress', (event: NativeProgress) => {
+            setJob(current => current?.id === nativeId
+              ? { ...current, status: 'downloading', progress: Math.max(0, Math.min(99, Math.round(event.percent ?? 0))), eta: event.eta }
+              : current);
+          });
+          const saved = await NativeDownloader.download({ url: url.trim(), format, quality });
+          setJob({ id: nativeId, status: 'complete', progress: 100, filename: saved.filename, size: saved.size, localUri: saved.uri });
+          setNotice('Download saved on this device: Downloads/All-in-One Downloader.');
+        } finally {
+          await progressListener?.remove();
+        }
+        return;
+      }
       const health = await apiFetch('/api/health');
       const healthData = await readJson(health) as { ffmpeg?: boolean; ffprobe?: boolean; deno?: boolean; yt_dlp_ejs?: boolean };
       if (!health.ok || healthData.ffmpeg === false || healthData.ffprobe === false || healthData.deno === false || healthData.yt_dlp_ejs === false) throw new Error('Downloader server is temporarily unavailable. Please try again.');
@@ -81,12 +110,15 @@ function App() {
       }
     } catch (err) {
       pollRef.current = false;
-      setError(err instanceof Error ? err.message : 'Download failed. Please try again.');
+      const message = err instanceof Error ? err.message : 'Download failed. Please try again.';
+      setJob(current => current?.id.startsWith('native-') ? { ...current, status: 'error', error: message } : current);
+      setError(message);
     } finally { setBusy(false); }
   }
 
   async function downloadFile() {
     if (!job?.id || job.status !== 'complete' || fileBusy) return;
+    if (job.localUri) { setNotice('This file is already saved in Downloads/All-in-One Downloader.'); return; }
     setFileBusy(true); setError('');
     try {
       const path = '/api/jobs/' + encodeURIComponent(job.id) + '/file';
@@ -109,6 +141,13 @@ function App() {
     if (!job?.id) return;
     pollRef.current = false;
     try {
+      if (job.id.startsWith('native-')) {
+        await NativeDownloader.cancel();
+        setJob(current => current ? { ...current, status: 'cancelled' } : current);
+        setNotice('Cancellation requested.');
+        setBusy(false);
+        return;
+      }
       const response = await apiFetch('/api/jobs/' + encodeURIComponent(job.id) + '/cancel', { method: 'POST' });
       if (!response.ok) throw new Error();
       setJob(current => current ? { ...current, status: 'cancelled' } : current);
@@ -117,7 +156,7 @@ function App() {
     finally { setBusy(false); }
   }
 
-  const progress = job?.total_bytes && job.downloaded_bytes != null
+  const progress = job?.progress != null ? Math.min(99, Math.round(job.progress)) : job?.total_bytes && job.downloaded_bytes != null
     ? Math.min(99, Math.round(job.downloaded_bytes / job.total_bytes * 100))
     : job?.status === 'complete' ? 100 : 0;
 
@@ -152,8 +191,8 @@ function App() {
           {job && <div className="preview-card" aria-live="polite">
             <div className="preview-heading"><span>DOWNLOAD STATUS</span><span className="source-tag">{job.status.toUpperCase()}</span></div>
             <div className="progress-track"><div className="progress-fill" style={{ width: progress + '%' }} /></div>
-            <div className="metadata-row"><span>{job.downloaded_bytes ? bytes(job.downloaded_bytes) : 'Preparing…'} / {bytes(job.total_bytes)}</span><span>{job.speed ? bytes(job.speed) + '/s' : 'Speed: —'}</span><span>ETA: {job.eta != null ? job.eta + 's' : '—'}</span></div>
-            {job.status === 'complete' && <button className="primary" onClick={downloadFile} disabled={fileBusy}><Download size={17} /> {fileBusy ? 'Checking file…' : 'Download file'}</button>}
+            <div className="metadata-row"><span>{job.progress != null ? Math.round(job.progress) + '%' : (job.downloaded_bytes ? bytes(job.downloaded_bytes) : 'Preparing…') + ' / ' + bytes(job.total_bytes)}</span><span>{job.speed ? bytes(job.speed) + '/s' : 'Speed: —'}</span><span>ETA: {job.eta != null ? job.eta + 's' : '—'}</span></div>
+            {job.status === 'complete' && !job.localUri && <button className="primary" onClick={downloadFile} disabled={fileBusy}><Download size={17} /> {fileBusy ? 'Checking file…' : 'Download file'}</button>}
             {(job.status === 'queued' || job.status === 'downloading' || job.status === 'processing') && <button className="secondary" onClick={cancel}><X size={15} /> Cancel download</button>}
           </div>}
         </div>

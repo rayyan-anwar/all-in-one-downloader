@@ -16,7 +16,8 @@ A simple public-use downloader for media links that users own or are authorized 
 
 - Frontend: React 19, TypeScript and Vite on GitHub Pages.
 - Public download API: Python 3.12+, Flask, yt-dlp with yt-dlp-ejs, Deno JavaScript runtime and FFmpeg on Render.
-- GitHub Pages serves the frontend only. The separately hosted API performs downloads and conversion.
+- GitHub Pages serves the website; the separately hosted API performs downloads and conversion.
+- Android: Capacitor 7 wraps the same frontend into an installable APK.
 
 ## Run locally
 
@@ -64,27 +65,29 @@ GitHub Pages deploys from `main`:
 
 ### Backend
 
-Render deploys the Docker service defined in `render.yaml`. The active recovery API endpoint is `https://all-in-one-downloader-api-recovery.onrender.com`. Set `CORS_ORIGINS` to `https://rayyan-anwar.github.io`. Deno plus yt-dlp-ejs are required for full YouTube extraction. FFmpeg and ffprobe are required for MP3 extraction and MP4 merging. The health endpoint checks these runtime dependencies before accepting downloads. The frontend defaults to the current Render API URL.
+Render deploys the Docker service defined in `render.yaml`. The active API endpoint is `https://all-in-one-downloader-api-recovery.onrender.com`. CORS allows the GitHub Pages website and Capacitor's Android WebView origins. Deno plus yt-dlp-ejs are required for YouTube extraction. FFmpeg and ffprobe are required for MP3 extraction and MP4 merging. The health endpoint checks these runtime dependencies before accepting downloads.
 
 Render free services may sleep while idle. Jobs and files use in-memory state and temporary local storage; a service restart clears them. One Gunicorn worker is required while job state remains in memory.
 
 ## Production verification
 
-A normal push runs frontend unit tests, TypeScript/production build, backend security tests, Docker image build and container health smoke test.
+A normal push runs frontend unit tests, TypeScript/production build, backend security tests, Docker image build and container health smoke test. The Android web bundle is also type-checked and built in CI. The Android workflow compiles a debug APK and publishes it as a GitHub Actions artifact.
 
-To run the live production MP4/MP3 end-to-end checks against the active Render service, use a commit message containing `[e2e]`. The workflow verifies media inspection, completed MP4 and MP3 files, file delivery signatures, and the current YouTube response. A YouTube sign-in/anti-bot restriction is reported as a known provider limitation; it is not counted as successful YouTube media downloading.
+The live production MP4/MP3 end-to-end workflow checks media inspection, completed MP4 and MP3 files, file delivery signatures, and current YouTube response when manually dispatched. A YouTube sign-in/anti-bot restriction is a provider limitation, not a successful YouTube download.
 
-The live workflow currently does not certify YouTube downloads, cancellation under load, 2K/4K source availability, or production-scale durability. Those require separate real-world verification and, for YouTube, an authorized access route.
+The live workflow does not certify YouTube downloads, cancellation under load, 2K/4K source availability, or production-scale durability. Those require separate real-world verification and, for YouTube, an authorized access route.
 
 ## Responsible use
 
 Only download media you own or are authorized to save. Source availability and provider terms apply. This project does not bypass DRM, paywalls, login requirements or access controls. Not every source is supported.
 
-## Android installation
+## Android app and APK
 
-The website is installable on Android as a Progressive Web App (PWA). Open the website in Chrome, open the browser menu, and choose **Install app** or **Add to Home screen**. The app uses the same public downloader API as the website; media downloads still require an internet connection. The service worker caches the app shell and static assets for faster repeat visits, but it does not cache downloaded media or make the download API available offline.
+The website remains installable on Android as a Progressive Web App (PWA): open the site in Chrome, then choose **Install app** or **Add to Home screen**. The repository also includes a Capacitor Android build. Pushes to `main` compile an unsigned **debug APK** and attach it to the `Build Android APK` GitHub Actions run as an artifact named `all-in-one-downloader-debug-apk`.
 
-This release is an installable web app, not a separately signed native APK. A native Android package and Play Store release are not part of this repository's current production build.
+Download the APK from GitHub → Actions → Build Android APK → latest successful run → Artifacts. Android may ask you to allow installation from the browser or file manager. This debug APK is suitable for testing and sideloading; it is not a Play Store release. A Play Store release requires a separately generated and securely stored signing key and release signing configuration.
+
+The Android app uses the same public API and requires internet access for media processing. The native app does not bypass YouTube login or anti-bot checks.
 
 ## Later releases
 

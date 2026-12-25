@@ -124,7 +124,7 @@ function App() {
   return (
     <main className="shell">
       <header className="topbar">
-        <a className="brand" href="#top"><span className="brand-mark"><img src={`${import.meta.env.BASE_URL}infinity-downloader.svg`} alt="" /></span><span className="brand-name">All-in-One <span className="brand-light">Downloader</span></span></a>
+        <a className="brand" href="#top"><span className="brand-mark" aria-hidden="true"><svg viewBox="0 0 128 128" role="img"><defs><linearGradient id="brandGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fff0bd"/><stop offset=".48" stopColor="#dca64e"/><stop offset="1" stopColor="#a96722"/></linearGradient></defs><path d="M22 49c9-15 23-15 38 0l8 8c15 15 29 15 38 0 8-11 2-24-9-26-8-2-15 2-24 11L55 61c-10 10-18 13-26 9-11-5-14-14-7-21Z" fill="none" stroke="url(#brandGold)" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round"/><path d="M64 77v25m-11-11 11 11 11-11" fill="none" stroke="url(#brandGold)" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round"/></svg></span><span className="brand-name">All-in-One <span className="brand-light">Downloader</span></span></a>
         <span className="free-pill"><span /> FREE DOWNLOADER</span>
       </header>
       <section className="hero-stage" id="top">

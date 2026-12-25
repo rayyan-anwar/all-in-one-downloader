@@ -31,7 +31,7 @@ MAX_ACTIVE_JOBS = int(os.getenv("MAX_ACTIVE_JOBS", "3"))
 JOB_TTL = int(os.getenv("JOB_TTL_SECONDS", "3600"))
 DOWNLOAD_ROOT = Path(os.getenv("DOWNLOAD_DIR", tempfile.gettempdir())) / "aio-downloader"
 DOWNLOAD_ROOT.mkdir(parents=True, exist_ok=True)
-BGUTIL_PROVIDER_CONFIG = "bgutil-ytdlp-pot-provider-2.0.2/youtubepot-bgutilhttp+mweb+web_embedded+curlcffi"
+BGUTIL_PROVIDER_CONFIG = "bgutil-ytdlp-pot-provider-2.0.2/automatic-player-selection+curlcffi"
 YOUTUBE_ACCESS_ERROR = (
     "YouTube is refusing this server's request (sign-in/anti-bot restriction). "
     "This is not caused by your link or selected quality. This downloader cannot bypass "
@@ -126,13 +126,13 @@ def ydl_options(**extra):
         "restrictfilenames": True, "ignoreerrors": False,
         "nocheckcertificate": False, "geo_bypass": False,
         "cookiefile": None, "cachedir": False,
-        # mweb is the documented yt-dlp client for PO-token-backed video formats.
-        # The local BgUtil provider generates per-video tokens. web_embedded is
-        # retained only as a limited fallback for videos that allow embedding.
-        # PO tokens do not override YouTube sign-in or IP-based bot checks.
+        # Let the installed yt-dlp release choose its maintained default player
+        # clients. Hard-coding mweb + web_embedded excluded newer defaults and
+        # limited extraction to embeddable videos as a fallback. The BgUtil
+        # provider remains available when yt-dlp selects a PO-token client.
+        # No player-client profile bypasses YouTube login or IP-based checks.
         "js_runtimes": {"deno": {"path": shutil.which("deno") or "deno"}},
         "extractor_args": {
-            "youtube": {"player_client": ["mweb", "web_embedded"]},
             "youtubepot-bgutilhttp": {"base_url": "http://127.0.0.1:4416"},
         },
         "ffmpeg_location": shutil.which("ffmpeg"),
@@ -199,6 +199,7 @@ def health():
         "curl_cffi": curl_cffi_available,
         "bgutil_http_server": bgutil_http_available,
         "youtube_po_token_provider": BGUTIL_PROVIDER_CONFIG,
+        "youtube_player_clients": "yt-dlp-default",
         "download_dir_writable": download_dir_writable,
     }
     return jsonify(payload), 200 if ready else 503

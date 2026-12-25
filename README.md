@@ -80,6 +80,12 @@ The live workflow currently does not certify YouTube downloads, cancellation und
 
 Only download media you own or are authorized to save. Source availability and provider terms apply. This project does not bypass DRM, paywalls, login requirements or access controls. Not every source is supported.
 
+## Android installation
+
+The website is installable on Android as a Progressive Web App (PWA). Open the website in Chrome, open the browser menu, and choose **Install app** or **Add to Home screen**. The app uses the same public downloader API as the website; media downloads still require an internet connection. The service worker caches the app shell and static assets for faster repeat visits, but it does not cache downloaded media or make the download API available offline.
+
+This release is an installable web app, not a separately signed native APK. A native Android package and Play Store release are not part of this repository's current production build.
+
 ## Later releases
 
 Other media tools are intentionally excluded from this first release.

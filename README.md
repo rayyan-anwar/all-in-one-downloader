@@ -17,7 +17,7 @@ A simple public-use downloader for media links that users own or are authorized 
 - Frontend: React 19, TypeScript and Vite on GitHub Pages.
 - Public download API: Python 3.12+, Flask, yt-dlp with yt-dlp-ejs, Deno JavaScript runtime and FFmpeg on Render.
 - GitHub Pages serves the website; the separately hosted API performs downloads and conversion.
-- Android: Capacitor 7 wraps the same frontend into an installable APK.
+- Android: Capacitor 7 wraps the same frontend into an installable APK. The Android APK also bundles an on-device yt-dlp + FFmpeg engine for YouTube downloads; the public website continues to use the hosted API.
 
 ## Run locally
 
@@ -87,7 +87,7 @@ The website remains installable on Android as a Progressive Web App (PWA): open 
 
 Download the APK from GitHub → Actions → Build Android APK → latest successful run → Artifacts. Android may ask you to allow installation from the browser or file manager. This debug APK is suitable for testing and sideloading; it is not a Play Store release. A Play Store release requires a separately generated and securely stored signing key and release signing configuration.
 
-The Android app uses the same public API and requires internet access for media processing. The native app does not bypass YouTube login or anti-bot checks.
+The Android app uses the public API for non-YouTube sources. For YouTube, the APK runs yt-dlp and FFmpeg on the phone instead of the shared Render server, reducing the specific server-IP restriction that affected hosted extraction. This is not an access-control bypass: login-required, private, age-gated, region-restricted or otherwise unavailable videos may still fail. The Android engine is based on GPL-licensed yt-dlp and youtubedl-android; distribution must preserve applicable license notices and source-code obligations.
 
 ## Later releases
 

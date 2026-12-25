@@ -31,7 +31,7 @@ MAX_ACTIVE_JOBS = int(os.getenv("MAX_ACTIVE_JOBS", "3"))
 JOB_TTL = int(os.getenv("JOB_TTL_SECONDS", "3600"))
 DOWNLOAD_ROOT = Path(os.getenv("DOWNLOAD_DIR", tempfile.gettempdir())) / "aio-downloader"
 DOWNLOAD_ROOT.mkdir(parents=True, exist_ok=True)
-BGUTIL_PROVIDER_CONFIG = "bgutil-ytdlp-pot-provider-2.0.2/youtubepot-bgutilhttp+web_embedded+curlcffi"
+BGUTIL_PROVIDER_CONFIG = "bgutil-ytdlp-pot-provider-2.0.2/youtubepot-bgutilhttp+mweb+web_embedded+curlcffi"
 YOUTUBE_ACCESS_ERROR = (
     "YouTube is refusing this server's request (sign-in/anti-bot restriction). "
     "This is not caused by your link or selected quality. This downloader cannot bypass "
@@ -126,12 +126,13 @@ def ydl_options(**extra):
         "restrictfilenames": True, "ignoreerrors": False,
         "nocheckcertificate": False, "geo_bypass": False,
         "cookiefile": None, "cachedir": False,
-        # Explicitly select Deno and the embedded player client. The local
-        # BgUtil HTTP provider supplies PO tokens for this client; YouTube may
-        # still require sign-in for a cloud IP, which is reported without bypassing it.
+        # mweb is the documented yt-dlp client for PO-token-backed video formats.
+        # The local BgUtil provider generates per-video tokens. web_embedded is
+        # retained only as a limited fallback for videos that allow embedding.
+        # PO tokens do not override YouTube sign-in or IP-based bot checks.
         "js_runtimes": {"deno": {"path": shutil.which("deno") or "deno"}},
         "extractor_args": {
-            "youtube": {"player_client": ["web_embedded"]},
+            "youtube": {"player_client": ["mweb", "web_embedded"]},
             "youtubepot-bgutilhttp": {"base_url": "http://127.0.0.1:4416"},
         },
         "ffmpeg_location": shutil.which("ffmpeg"),

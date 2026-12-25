@@ -73,7 +73,7 @@ Render free services may sleep while idle. Jobs and files use in-memory state an
 
 A normal push runs frontend unit tests, TypeScript/production build, backend security tests, Docker image build and container health smoke test. The Android web bundle is also type-checked and built in CI. The Android workflow compiles a debug APK and publishes it as a GitHub Actions artifact.
 
-To execute the live production MP4/MP3 end-to-end workflow, push a commit whose message contains `[e2e]`. It runs after the normal CI checks and verifies media inspection, completed MP4 and MP3 files, file delivery signatures, and the current YouTube response. A YouTube sign-in/anti-bot restriction is a provider limitation, not a successful YouTube download.
+To execute the live production MP4/MP3 end-to-end workflow, push a commit whose message contains `[e2e]`. It runs after the normal CI checks and verifies PeerTube MP4/MP3 files plus a real public YouTube video inspection and MP4 download (without cookies or proxies). A YouTube sign-in/anti-bot restriction is a provider limitation, not a successful YouTube download.
 
 The live workflow does not certify YouTube downloads, cancellation under load, 2K/4K source availability, or production-scale durability. Those require separate real-world verification and, for YouTube, an authorized access route.
 

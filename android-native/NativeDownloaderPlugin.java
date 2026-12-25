@@ -33,9 +33,13 @@ public class NativeDownloaderPlugin extends Plugin {
 
     @PluginMethod
     public void download(PluginCall call) {
-        String url = call.getString("url", "").trim();
-        String format = call.getString("format", "mp4");
-        String quality = call.getString("quality", "1080");
+        String url = call.getString("url");
+        if (url == null) url = "";
+        url = url.trim();
+        String format = call.getString("format");
+        if (format == null) format = "mp4";
+        String quality = call.getString("quality");
+        if (quality == null) quality = "1080";
         Uri parsed = Uri.parse(url);
         String host = parsed.getHost() == null ? "" : parsed.getHost().toLowerCase();
         boolean youtubeHost = host.equals("youtu.be") || host.equals("youtube.com")
@@ -72,9 +76,8 @@ public class NativeDownloaderPlugin extends Plugin {
 
             File external = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
             if (external == null) throw new IllegalStateException("Device download storage is unavailable.");
-            File base = new File(external, "native-downloads");
+            File base = new File(external, "native-downloads/" + processId);
             if (!base.exists() && !base.mkdirs()) throw new IllegalStateException("Could not create the device download folder.");
-            long started = System.currentTimeMillis();
 
             YoutubeDLRequest request = new YoutubeDLRequest(url);
             request.addOption("--no-playlist");
@@ -104,8 +107,7 @@ public class NativeDownloaderPlugin extends Plugin {
             File output = null;
             if (files != null) {
                 for (File file : files) {
-                    if (file.isFile() && file.lastModified() >= started
-                            && (output == null || file.lastModified() > output.lastModified())) {
+                    if (file.isFile() && (output == null || file.lastModified() > output.lastModified())) {
                         output = file;
                     }
                 }
@@ -114,10 +116,12 @@ public class NativeDownloaderPlugin extends Plugin {
                 throw new IllegalStateException("The on-device engine did not produce a media file.");
             }
 
+            String filename = output.getName();
+            long fileSize = output.length();
             Uri savedUri = publishToDownloads(context, output);
             JSObject result = new JSObject();
-            result.put("filename", output.getName());
-            result.put("size", output.length());
+            result.put("filename", filename);
+            result.put("size", fileSize);
             result.put("uri", savedUri.toString());
             call.resolve(result);
         } catch (Exception error) {

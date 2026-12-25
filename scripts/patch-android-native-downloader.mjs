@@ -12,8 +12,8 @@ for (const file of [appGradle, variablesGradle, manifest, mainActivity]) {
   if (!fs.existsSync(file)) throw new Error('Expected generated Capacitor Android file is missing: ' + file);
 }
 let variables = fs.readFileSync(variablesGradle, 'utf8');
-if (/minSdkVersion\\s*=\\s*23/.test(variables)) {
-  variables = variables.replace(/minSdkVersion\\s*=\\s*23/, 'minSdkVersion = 24');
+if (/minSdkVersion\s*=\s*23/.test(variables)) {
+  variables = variables.replace(/minSdkVersion\s*=\s*23/, 'minSdkVersion = 24');
   fs.writeFileSync(variablesGradle, variables);
 }
 let gradle = fs.readFileSync(appGradle, 'utf8');

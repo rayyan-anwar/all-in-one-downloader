@@ -68,6 +68,14 @@ Render deploys the Docker service defined in `render.yaml`. The active recovery 
 
 Render free services may sleep while idle. Jobs and files use in-memory state and temporary local storage; a service restart clears them. One Gunicorn worker is required while job state remains in memory.
 
+## Production verification
+
+A normal push runs frontend unit tests, TypeScript/production build, backend security tests, Docker image build and container health smoke test.
+
+To run the live production MP4/MP3 end-to-end checks against the active Render service, use a commit message containing `[e2e]`. The workflow verifies media inspection, completed MP4 and MP3 files, file delivery signatures, and the current YouTube response. A YouTube sign-in/anti-bot restriction is reported as a known provider limitation; it is not counted as successful YouTube media downloading.
+
+The live workflow currently does not certify YouTube downloads, cancellation under load, 2K/4K source availability, or production-scale durability. Those require separate real-world verification and, for YouTube, an authorized access route.
+
 ## Responsible use
 
 Only download media you own or are authorized to save. Source availability and provider terms apply. This project does not bypass DRM, paywalls, login requirements or access controls. Not every source is supported.

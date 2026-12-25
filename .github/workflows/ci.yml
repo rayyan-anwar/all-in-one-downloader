@@ -65,7 +65,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - name: Test live MP4/MP3 downloads and YouTube restriction handling
+      - name: Test live MP4/MP3 and public YouTube downloads
         env:
           API_BASE_URL: https://all-in-one-downloader-api-recovery.onrender.com
           TEST_VIDEO_URL: https://video.blender.org/videos/watch/bf1f3fb5-b119-4f9f-9930-8e20e892b898
@@ -80,7 +80,7 @@ jobs:
 
           base = os.environ["API_BASE_URL"].rstrip("/")
           video = os.environ["TEST_VIDEO_URL"]
-          expected_provider = "bgutil-ytdlp-pot-provider-2.0.2/youtubepot-bgutilhttp+web_embedded+curlcffi"
+          expected_provider = "bgutil-ytdlp-pot-provider-2.0.2/youtubepot-bgutilhttp+mweb+web_embedded+curlcffi"
 
           def call(path, method="GET", payload=None, timeout=45):
               data = None if payload is None else json.dumps(payload).encode()

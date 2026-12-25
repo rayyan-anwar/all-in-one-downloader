@@ -69,7 +69,6 @@ jobs:
         env:
           API_BASE_URL: https://all-in-one-downloader-api-recovery.onrender.com
           TEST_VIDEO_URL: https://video.blender.org/videos/watch/bf1f3fb5-b119-4f9f-9930-8e20e892b898
-          YOUTUBE_RESTRICTED_URL: https://www.youtube.com/watch?v=YE7VzlLtp-4
         run: |
           python - <<'PY'
           import json
@@ -164,19 +163,38 @@ jobs:
                   if not (has_id3 or has_frame_sync):
                       raise SystemExit("MP3 output is missing an ID3 tag or MPEG audio frame sync.")
               print(f"{fmt.upper()} download passed: {filename}, {len(file_bytes)} bytes")
-          # Also verify YouTube either works publicly or reports its current sign-in restriction clearly.
-          youtube_url = os.environ["YOUTUBE_RESTRICTED_URL"]
-          try:
-              _, _, body = call("/api/info", "POST", {"url": youtube_url})
-              youtube_info = json.loads(body)
-              if not youtube_info.get("id"):
-                  raise SystemExit(f"YouTube inspection returned incomplete data: {youtube_info}")
-              print("YouTube inspection is currently available without account cookies.")
-          except RuntimeError as exc:
-              message = str(exc).lower()
-              if "http 422" not in message or "sign-in/anti-bot restriction" not in message:
-                  raise
-              print("YouTube correctly reports its server-side sign-in restriction; no cookies or proxies are used.")
+          # YouTube must actually be inspectable and downloadable for this test to pass.
+          # This is a public test clip; the workflow does not supply cookies or proxies.
+          youtube_url = "https://www.youtube.com/watch?v=jNQXAC9IVRw"
+          status, _, body = call("/api/info", "POST", {"url": youtube_url}, timeout=120)
+          youtube_info = json.loads(body)
+          if status != 200 or not youtube_info.get("id") or not youtube_info.get("formats"):
+              raise SystemExit(f"YouTube public-video inspection failed: HTTP {status}: {youtube_info}")
+          print("YouTube public-video inspection passed:", youtube_info.get("title"))
 
-          print("PRODUCTION E2E PASSED: MP4 download, MP3 conversion, file delivery, and YouTube restriction handling.")
+          status, _, body = call("/api/jobs", "POST", {
+              "url": youtube_url, "format": "mp4", "quality": "360"
+          })
+          youtube_job = json.loads(body)
+          if status != 202 or not youtube_job.get("id"):
+              raise SystemExit(f"YouTube MP4 job creation failed: {youtube_job}")
+          youtube_job_id = youtube_job["id"]
+          youtube_deadline = time.time() + 1200
+          while time.time() < youtube_deadline:
+              _, _, body = call(f"/api/jobs/{youtube_job_id}")
+              youtube_state = json.loads(body)
+              if youtube_state.get("status") == "complete":
+                  break
+              if youtube_state.get("status") in ("error", "cancelled"):
+                  raise SystemExit(f"YouTube MP4 download failed: {youtube_state}")
+              time.sleep(5)
+          else:
+              raise SystemExit("YouTube MP4 download timed out.")
+          _, _, youtube_bytes = call(f"/api/jobs/{youtube_job_id}/file", timeout=180)
+          youtube_filename = youtube_state.get("filename", "")
+          if not youtube_filename.lower().endswith(".mp4") or len(youtube_bytes) < 1024 or b"ftyp" not in youtube_bytes[:64]:
+              raise SystemExit(f"YouTube MP4 output invalid: {youtube_filename}, {len(youtube_bytes)} bytes")
+          print(f"YouTube MP4 download passed: {youtube_filename}, {len(youtube_bytes)} bytes")
+
+          print("PRODUCTION E2E PASSED: PeerTube MP4/MP3, YouTube public MP4, and file delivery.")
           PY

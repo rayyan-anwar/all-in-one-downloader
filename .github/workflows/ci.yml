@@ -30,6 +30,8 @@ jobs:
         run: npm test
       - name: Type-check and production build
         run: npm run build
+      - name: Android web bundle build
+        run: npm run build:android
 
   backend:
     runs-on: ubuntu-latest

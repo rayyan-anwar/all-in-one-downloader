@@ -114,7 +114,7 @@ def test_mp3_fallback_is_capped_at_360p():
 def test_ytdlp_uses_bgutil_po_token_provider():
     options = api.ydl_options()
     assert options["extractor_args"]["youtubepot-bgutilhttp"]["base_url"] == "http://127.0.0.1:4416"
-    assert options["extractor_args"]["youtube"]["player_client"] == ["web_embedded"]
+    assert options["extractor_args"]["youtube"]["player_client"] == ["mweb", "web_embedded"]
 
 
 def test_video_selector_never_exceeds_requested_maximum_height():

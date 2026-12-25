@@ -66,11 +66,17 @@ function App() {
       if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) throw new Error();
     } catch { setError('Enter a valid public link beginning with https://.'); return; }
 
+    const nativeAndroid = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+    if (isYouTubeUrl(url.trim()) && !nativeAndroid) {
+      setError('YouTube downloads currently require the latest Android APK. The website server is blocked by YouTube for these requests; install the Android app to process supported public links on your device.');
+      return;
+    }
+
     setBusy(true);
     try {
       // Android APK uses an on-device yt-dlp engine for YouTube so extraction
       // does not originate from the shared Render server IP.
-      if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android' && isYouTubeUrl(url.trim())) {
+      if (nativeAndroid && isYouTubeUrl(url.trim())) {
         const nativeId = 'native-' + Date.now();
         setJob({ id: nativeId, status: 'downloading', progress: 0 });
         let progressListener: PluginListenerHandle | undefined;

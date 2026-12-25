@@ -65,7 +65,7 @@ GitHub Pages deploys from `main`:
 
 ### Backend
 
-Render deploys the Docker service defined in `render.yaml`. The active API endpoint is `https://all-in-one-downloader-api-recovery.onrender.com`. CORS allows the GitHub Pages website and Capacitor's Android WebView origins. Deno plus yt-dlp-ejs are required for YouTube extraction. FFmpeg and ffprobe are required for MP3 extraction and MP4 merging. The health endpoint checks these runtime dependencies before accepting downloads.
+Render deploys the Docker service defined in `render.yaml`. The active API endpoint is `https://all-in-one-downloader-api-recovery.onrender.com`. CORS allows the GitHub Pages website and Capacitor's Android WebView origins. Deno plus yt-dlp-ejs and the BgUtil PO-token provider are configured for YouTube extraction. The backend now tries yt-dlp's documented mweb client with per-video PO tokens, retaining web_embedded only for videos that permit embedding. This does not override YouTube sign-in or IP-based bot restrictions. FFmpeg and ffprobe are required for MP3 extraction and MP4 merging. The health endpoint checks these runtime dependencies before accepting downloads.
 
 Render free services may sleep while idle. Jobs and files use in-memory state and temporary local storage; a service restart clears them. One Gunicorn worker is required while job state remains in memory.
 

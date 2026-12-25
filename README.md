@@ -75,7 +75,7 @@ A normal push runs frontend unit tests, TypeScript/production build, backend sec
 
 To execute the live production MP4/MP3 end-to-end workflow, push a commit whose message contains `[e2e]`. It runs after the normal CI checks and verifies PeerTube MP4/MP3 files plus a real public YouTube video inspection and MP4 download (without cookies or proxies). A YouTube sign-in/anti-bot restriction is a provider limitation, not a successful YouTube download.
 
-The live workflow does not certify YouTube downloads, cancellation under load, 2K/4K source availability, or production-scale durability. Those require separate real-world verification and, for YouTube, an authorized access route.
+The live workflow does not certify every YouTube URL, cancellation under load, 2K/4K source availability, or production-scale durability. Those require separate real-world verification and, for YouTube, an authorized access route.
 
 ## Responsible use
 

@@ -24,6 +24,7 @@ def test_health_is_public(client, monkeypatch):
     assert response.json["curl_cffi"] is True
     assert response.json["bgutil_http_server"] is True
     assert response.json["youtube_po_token_provider"] == api.BGUTIL_PROVIDER_CONFIG
+    assert response.json["youtube_player_clients"] == "yt-dlp-default"
 
 
 def test_health_fails_when_a_media_dependency_is_missing(client, monkeypatch):
@@ -114,7 +115,8 @@ def test_mp3_fallback_is_capped_at_360p():
 def test_ytdlp_uses_bgutil_po_token_provider():
     options = api.ydl_options()
     assert options["extractor_args"]["youtubepot-bgutilhttp"]["base_url"] == "http://127.0.0.1:4416"
-    assert options["extractor_args"]["youtube"]["player_client"] == ["mweb", "web_embedded"]
+    assert "youtube" not in options["extractor_args"]  # Keep yt-dlp's maintained default client set.
+    assert api.ydl_options()["extractor_args"]["youtubepot-bgutilhttp"]["base_url"] == "http://127.0.0.1:4416"
 
 
 def test_video_selector_never_exceeds_requested_maximum_height():

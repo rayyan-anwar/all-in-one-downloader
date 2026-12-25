@@ -3,12 +3,18 @@ import path from 'node:path';
 
 const root = path.resolve('android');
 const appGradle = path.join(root, 'app', 'build.gradle');
+const variablesGradle = path.join(root, 'variables.gradle');
 const manifest = path.join(root, 'app', 'src', 'main', 'AndroidManifest.xml');
 const mainActivity = path.join(root, 'app', 'src', 'main', 'java', 'com', 'rayyananwar', 'allinonedownloader', 'MainActivity.java');
 const pluginTarget = path.join(root, 'app', 'src', 'main', 'java', 'com', 'rayyananwar', 'allinonedownloader', 'NativeDownloaderPlugin.java');
 
-for (const file of [appGradle, manifest, mainActivity]) {
+for (const file of [appGradle, variablesGradle, manifest, mainActivity]) {
   if (!fs.existsSync(file)) throw new Error('Expected generated Capacitor Android file is missing: ' + file);
+}
+let variables = fs.readFileSync(variablesGradle, 'utf8');
+if (/minSdkVersion\\s*=\\s*23/.test(variables)) {
+  variables = variables.replace(/minSdkVersion\\s*=\\s*23/, 'minSdkVersion = 24');
+  fs.writeFileSync(variablesGradle, variables);
 }
 let gradle = fs.readFileSync(appGradle, 'utf8');
 if (!gradle.includes('io.github.junkfood02.youtubedl-android:library:0.18.1')) {

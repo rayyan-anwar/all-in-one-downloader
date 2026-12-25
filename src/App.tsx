@@ -124,7 +124,7 @@ function App() {
   return (
     <main className="shell">
       <header className="topbar">
-        <a className="brand" href="#top"><span className="brand-mark"><Download size={20} /></span> All-in-One <span className="brand-light">Downloader</span></a>
+        <a className="brand" href="#top"><span className="brand-mark"><img src={`${import.meta.env.BASE_URL}infinity-downloader.svg`} alt="" /></span><span className="brand-name">All-in-One <span className="brand-light">Downloader</span></span></a>
         <span className="free-pill"><span /> FREE DOWNLOADER</span>
       </header>
       <section className="hero-stage" id="top">

@@ -8,7 +8,7 @@ services:
     autoDeploy: true
     envVars:
       - key: CORS_ORIGINS
-        value: https://rayyan-anwar.github.io
+        value: https://rayyan-anwar.github.io,https://localhost,capacitor://localhost
       - key: MAX_MEDIA_DURATION
         value: "14400"
       - key: MAX_DOWNLOAD_MB

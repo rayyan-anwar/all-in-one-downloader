@@ -77,6 +77,10 @@ To execute the live production MP4/MP3 end-to-end workflow, push a commit whose 
 
 The live workflow does not certify every YouTube URL, cancellation under load, 2K/4K source availability, or production-scale durability. Those require separate real-world verification and, for YouTube, an authorized access route.
 
+## Licensing
+
+This repository is licensed under GNU GPL-3.0 to comply with the GPL-3.0 Android downloader integration. Third-party attributions and component references are listed in `THIRD_PARTY_NOTICES.md`. If you redistribute the APK, provide the corresponding source and preserve applicable upstream notices.
+
 ## Responsible use
 
 Only download media you own or are authorized to save. Source availability and provider terms apply. This project does not bypass DRM, paywalls, login requirements or access controls. Not every source is supported.

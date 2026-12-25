@@ -77,12 +77,12 @@ function App() {
         try {
           progressListener = await NativeDownloader.addListener('progress', (event: NativeProgress) => {
             setJob(current => current?.id === nativeId
-              ? { ...current, status: 'downloading', progress: Math.max(0, Math.min(99, Math.round(event.percent ?? 0))), eta: event.eta }
+              ? { ...current, status: 'downloading', progress: Math.max(0, Math.min(100, Math.round(event.percent ?? 0))), eta: event.eta }
               : current);
           });
           const saved = await NativeDownloader.download({ url: url.trim(), format, quality });
           setJob({ id: nativeId, status: 'complete', progress: 100, filename: saved.filename, size: saved.size, localUri: saved.uri });
-          setNotice('Download saved on this device: Downloads/All-in-One Downloader.');
+          setNotice(saved.uri.startsWith('content://') ? 'Download saved on this device: Downloads/All-in-One Downloader.' : 'Download saved in the app-specific Downloads folder.');
         } finally {
           await progressListener?.remove();
         }
@@ -118,7 +118,7 @@ function App() {
 
   async function downloadFile() {
     if (!job?.id || job.status !== 'complete' || fileBusy) return;
-    if (job.localUri) { setNotice('This file is already saved in Downloads/All-in-One Downloader.'); return; }
+    if (job.localUri) { setNotice(job.localUri.startsWith('content://') ? 'This file is already saved in Downloads/All-in-One Downloader.' : 'This file is already saved in the app-specific Downloads folder.'); return; }
     setFileBusy(true); setError('');
     try {
       const path = '/api/jobs/' + encodeURIComponent(job.id) + '/file';
@@ -156,7 +156,7 @@ function App() {
     finally { setBusy(false); }
   }
 
-  const progress = job?.progress != null ? Math.min(99, Math.round(job.progress)) : job?.total_bytes && job.downloaded_bytes != null
+  const progress = job?.progress != null ? Math.min(100, Math.round(job.progress)) : job?.total_bytes && job.downloaded_bytes != null
     ? Math.min(99, Math.round(job.downloaded_bytes / job.total_bytes * 100))
     : job?.status === 'complete' ? 100 : 0;
 

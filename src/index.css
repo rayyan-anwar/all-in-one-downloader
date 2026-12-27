@@ -602,3 +602,29 @@ footer { border-top-color: #302820; }
 @media (prefers-reduced-motion: reduce) {
   .raindrop-canvas { display: none; }
 }
+
+
+/* The infinity mark stays recognizable while its metallic highlight travels around the loop. */
+.brand-mark svg path:first-child {
+  stroke-dasharray: 18 7;
+  stroke-dashoffset: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: infinity-mark-motion 3.2s ease-in-out infinite,
+             infinity-mark-trace 5.5s linear infinite;
+}
+@keyframes infinity-mark-motion {
+  0%, 100% { transform: translateY(0) scale(1); }
+  25% { transform: translateY(-2px) scale(1.035); }
+  50% { transform: translateY(0) scale(1.015); }
+  75% { transform: translateY(2px) scale(1.035); }
+}
+@keyframes infinity-mark-trace {
+  to { stroke-dashoffset: -100; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .brand-mark svg path:first-child {
+    animation: none;
+    stroke-dasharray: none;
+  }
+}

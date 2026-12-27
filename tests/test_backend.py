@@ -76,6 +76,20 @@ def test_accepts_public_dns_result(monkeypatch):
     ])
     assert api.validate_url("https://youtube.com/watch?v=abcdefghijk").startswith("https://")
 
+@pytest.mark.parametrize("host", [
+    "www.instagram.com", "instagr.am",
+    "www.tiktok.com", "vm.tiktok.com", "vt.tiktok.com", "m.tiktok.com",
+    "www.facebook.com", "m.facebook.com", "fb.watch",
+    "x.com", "t.co", "mobile.twitter.com",
+    "vimeo.com", "player.vimeo.com",
+    "dailymotion.com", "dai.ly", "geo.dailymotion.com",
+])
+def test_accepts_supported_social_video_hosts(host, monkeypatch):
+    monkeypatch.setattr(api.socket, "getaddrinfo", lambda *args: [
+        (None, None, None, None, ("142.250.72.14", 0))
+    ])
+    assert api.validate_url(f"https://{host}/some-public-media").startswith("https://")
+
 
 def test_download_creation_is_rate_limited(client, monkeypatch):
     monkeypatch.setattr(api, "validate_url", lambda value: value)

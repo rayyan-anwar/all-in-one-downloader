@@ -14,6 +14,7 @@ const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'https://all-in-one-downl
 const VIDEO_QUALITIES = ['144', '240', '360', '480', '720', '1080', '1440', '2160'];
 const AUDIO_QUALITIES = ['64', '128', '192', '256', '320'];
 
+type MediaInfo = { title?: string; extractor?: string; duration?: number; thumbnail?: string; sourceUrl: string };
 type NativeProgress = { percent?: number; eta?: number; line?: string };
 interface NativeDownloaderPlugin extends Plugin {
   download(options: { url: string; format: 'mp4' | 'mp3'; quality: string }): Promise<{ filename: string; size: number; uri: string }>;
@@ -44,6 +45,7 @@ function App() {
   const [format, setFormat] = useState<'mp4' | 'mp3'>('mp4');
   const [quality, setQuality] = useState('1080');
   const [job, setJob] = useState<Job | null>(null);
+  const [mediaInfo, setMediaInfo] = useState<MediaInfo | null>(null);
   const [busy, setBusy] = useState(false);
   const [fileBusy, setFileBusy] = useState(false);
   const [error, setError] = useState('');
@@ -65,54 +67,48 @@ function App() {
       const parsed = new URL(url.trim());
       if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) throw new Error();
     } catch { setError('Enter a valid public link beginning with https://.'); return; }
-
     const nativeAndroid = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
-    if (isYouTubeUrl(url.trim()) && !nativeAndroid) {
-      setError('YouTube downloads currently require the latest Android APK. The website server is blocked by YouTube for these requests; install the Android app to process supported public links on your device.');
-      return;
-    }
-
     setBusy(true);
     try {
-      // Android APK uses an on-device yt-dlp engine for YouTube so extraction
-      // does not originate from the shared Render server IP.
       if (nativeAndroid && isYouTubeUrl(url.trim())) {
         const nativeId = 'native-' + Date.now();
         setJob({ id: nativeId, status: 'downloading', progress: 0 });
         let progressListener: PluginListenerHandle | undefined;
         try {
           progressListener = await NativeDownloader.addListener('progress', (event: NativeProgress) => {
-            setJob(current => current?.id === nativeId
-              ? { ...current, status: 'downloading', progress: Math.max(0, Math.min(100, Math.round(event.percent ?? 0))), eta: event.eta }
-              : current);
+            setJob(current => current?.id === nativeId ? { ...current, status: 'downloading', progress: Math.max(0, Math.min(100, Math.round(event.percent ?? 0))), eta: event.eta } : current);
           });
           const saved = await NativeDownloader.download({ url: url.trim(), format, quality });
           setJob({ id: nativeId, status: 'complete', progress: 100, filename: saved.filename, size: saved.size, localUri: saved.uri });
           setNotice(saved.uri.startsWith('content://') ? 'Download saved on this device: Downloads/All-in-One Downloader.' : 'Download saved in the app-specific Downloads folder.');
-        } finally {
-          await progressListener?.remove();
-        }
+        } finally { await progressListener?.remove(); }
+        return;
+      }
+      // Inspect first, then let the user confirm format and quality before conversion.
+      if (!mediaInfo || mediaInfo.sourceUrl !== url.trim()) {
+        const infoResponse = await apiFetch('/api/info', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: url.trim() }) });
+        const infoData = await readJson(infoResponse) as { title?: string; extractor?: string; duration?: number; thumbnail?: string; error?: string };
+        if (!infoResponse.ok) throw new Error(infoData.error || 'This source could not be inspected.');
+        setMediaInfo({ ...infoData, sourceUrl: url.trim() });
+        setNotice('Media found. Confirm the format and quality, then select Convert & Download.');
         return;
       }
       const health = await apiFetch('/api/health');
       const healthData = await readJson(health) as { ffmpeg?: boolean; ffprobe?: boolean; deno?: boolean; yt_dlp_ejs?: boolean };
-      if (!health.ok || healthData.ffmpeg === false || healthData.ffprobe === false || healthData.deno === false || healthData.yt_dlp_ejs === false) throw new Error('Downloader server is temporarily unavailable. Please try again.');
-      const response = await apiFetch('/api/jobs', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: url.trim(), format, quality })
-      });
+      if (!health.ok || healthData.ffmpeg === false || healthData.ffprobe === false || healthData.deno === false || healthData.yt_dlp_ejs === false) throw new Error('Conversion service is temporarily unavailable. Please try again.');
+      const response = await apiFetch('/api/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: url.trim(), format, quality }) });
       const created = await readJson(response) as { id?: string; error?: string };
-      if (!response.ok || !created.id) throw new Error(created.error || (response.status === 429 ? 'Too many requests. Please try again later.' : 'The download could not be started.'));
+      if (!response.ok || !created.id) throw new Error(created.error || (response.status === 429 ? 'Too many requests. Please try again later.' : 'The conversion could not be started.'));
       setJob({ id: created.id, status: 'queued' }); pollRef.current = true;
       while (pollRef.current) {
         await new Promise(resolve => window.setTimeout(resolve, 1200));
         if (!pollRef.current) break;
         const statusResponse = await apiFetch('/api/jobs/' + encodeURIComponent(created.id));
         const current = await readJson(statusResponse) as Job & { error?: string };
-        if (!statusResponse.ok) throw new Error(current.error || 'Could not read download progress.');
+        if (!statusResponse.ok) throw new Error(current.error || 'Could not read conversion progress.');
         setJob(current);
-        if (current.status === 'error' || current.status === 'cancelled') throw new Error(current.error || 'The download did not complete.');
-        if (current.status === 'complete') { setNotice('Your file is ready. Select Download file to save it.'); pollRef.current = false; }
+        if (current.status === 'error' || current.status === 'cancelled') throw new Error(current.error || 'The conversion did not complete.');
+        if (current.status === 'complete') { setNotice('Your converted file is ready. Select Download file to save it.'); pollRef.current = false; }
       }
     } catch (err) {
       pollRef.current = false;
@@ -185,9 +181,18 @@ function App() {
         <p className="hero-copy">Paste a supported public video link, choose your format and quality, then download.</p>
         <div className="download-panel">
           <div className="url-row">
-            <div className="url-input"><Link2 size={18} /><input value={url} onChange={event => setUrl(event.target.value)} onKeyDown={event => event.key === 'Enter' && !busy && startDownload()} placeholder="Paste video link here…" aria-label="Video or audio URL" autoComplete="url" /></div>
-            <button className="primary" onClick={startDownload} disabled={busy}><Download size={17} /> {busy ? 'Downloading…' : 'Download'}</button>
+            <div className="url-input"><Link2 size={18} /><input value={url} onChange={event => { setUrl(event.target.value); setMediaInfo(null); setJob(null); setNotice(''); }} onKeyDown={event => event.key === 'Enter' && !busy && startDownload()} placeholder="Paste video link here…" aria-label="Video or audio URL" autoComplete="url" /></div>
+            <button className="primary" onClick={startDownload} disabled={busy}><Download size={17} /> {busy ? (mediaInfo ? 'Converting…' : 'Checking link…') : (mediaInfo ? 'Convert & Download' : 'Get media')}</button>
           </div>
+          {mediaInfo && <div className="media-preview">
+            {mediaInfo.thumbnail && <img className="media-thumb" src={mediaInfo.thumbnail} alt="" referrerPolicy="no-referrer" />}
+            <div className="media-details">
+              <span className="media-kicker">MEDIA FOUND</span>
+              <strong>{mediaInfo.title || 'Media ready to convert'}</strong>
+              <span>{mediaInfo.extractor || 'Supported source'}{mediaInfo.duration ? ' · ' + Math.floor(mediaInfo.duration / 60) + ':' + String(mediaInfo.duration % 60).padStart(2, '0') : ''}</span>
+            </div>
+            <button className="text-button" type="button" onClick={() => { setMediaInfo(null); setJob(null); setNotice('Paste a different link to inspect another media file.'); }}>Change link</button>
+          </div>}
           <div className="format-selector">
             <div><label htmlFor="format">Format</label><select id="format" value={format} onChange={event => { const next = event.target.value as 'mp4' | 'mp3'; setFormat(next); setQuality(next === 'mp4' ? '1080' : '192'); }}><option value="mp4">MP4 video</option><option value="mp3">MP3 audio</option></select></div>
             <div><label htmlFor="quality">{format === 'mp4' ? 'Video quality' : 'Audio bitrate'}</label><select id="quality" value={quality} onChange={event => setQuality(event.target.value)}>{(format === 'mp4' ? VIDEO_QUALITIES : AUDIO_QUALITIES).map(value => <option key={value} value={value}>{format === 'mp4' ? (value === '1440' ? '2K (1440p)' : value === '2160' ? '4K (2160p)' : value + 'p') : value + ' kbps'}</option>)}</select></div>

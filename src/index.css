@@ -605,7 +605,7 @@ footer { border-top-color: #302820; }
 
 
 /* Animate the infinity loop itself, not the logo container or download arrow. */
-.brand-mark svg path:first-child {
+.brand-mark svg path:first-of-type {
   stroke-dasharray: 34 12;
   stroke-dashoffset: 0;
   transform-box: view-box;
@@ -631,7 +631,7 @@ footer { border-top-color: #302820; }
 }
 @media (prefers-reduced-motion: reduce) {
   .brand-mark svg,
-  .brand-mark svg path:first-child {
+  .brand-mark svg path:first-of-type {
     animation: none;
     stroke-dasharray: none;
     filter: none;

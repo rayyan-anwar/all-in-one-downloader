@@ -48,8 +48,12 @@ def is_youtube_url(raw: str) -> bool:
 
 ALLOWED_HOSTS = {
     "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be", "youtube-nocookie.com",
-    "instagram.com", "www.instagram.com", "tiktok.com", "www.tiktok.com", "facebook.com", "www.facebook.com", "fb.watch",
-    "x.com", "www.x.com", "twitter.com", "www.twitter.com", "vimeo.com", "www.vimeo.com", "dailymotion.com", "www.dailymotion.com", "dai.ly",
+    "instagram.com", "www.instagram.com", "instagr.am",
+    "tiktok.com", "www.tiktok.com", "m.tiktok.com", "vm.tiktok.com", "vt.tiktok.com",
+    "facebook.com", "www.facebook.com", "m.facebook.com", "web.facebook.com", "fb.watch",
+    "x.com", "www.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com", "t.co",
+    "vimeo.com", "www.vimeo.com", "player.vimeo.com",
+    "dailymotion.com", "www.dailymotion.com", "geo.dailymotion.com", "dai.ly",
     "download.blender.org", "video.blender.org",
 }
 jobs: dict[str, dict] = {}

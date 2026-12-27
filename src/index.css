@@ -604,27 +604,36 @@ footer { border-top-color: #302820; }
 }
 
 
-/* The infinity mark stays recognizable while its metallic highlight travels around the loop. */
+/* Animate the infinity loop itself, not the logo container or download arrow. */
 .brand-mark svg path:first-child {
-  stroke-dasharray: 18 7;
+  stroke-dasharray: 34 12;
   stroke-dashoffset: 0;
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: infinity-mark-motion 3.2s ease-in-out infinite,
-             infinity-mark-trace 5.5s linear infinite;
+  transform-box: view-box;
+  transform-origin: 50% 50%;
+  animation: infinity-loop-spin 5s linear infinite,
+             infinity-loop-glint 1.8s linear infinite;
+  filter: drop-shadow(0 0 2px rgba(224, 184, 137, .65));
 }
-@keyframes infinity-mark-motion {
-  0%, 100% { transform: translateY(0) scale(1); }
-  25% { transform: translateY(-2px) scale(1.035); }
-  50% { transform: translateY(0) scale(1.015); }
-  75% { transform: translateY(2px) scale(1.035); }
+@keyframes infinity-loop-spin {
+  0% { transform: rotate(0deg) scale(1); }
+  50% { transform: rotate(180deg) scale(1.12); }
+  100% { transform: rotate(360deg) scale(1); }
 }
-@keyframes infinity-mark-trace {
-  to { stroke-dashoffset: -100; }
+@keyframes infinity-loop-glint {
+  to { stroke-dashoffset: -184; }
+}
+.brand-mark svg {
+  animation: infinity-logo-glow 2s ease-in-out infinite alternate;
+}
+@keyframes infinity-logo-glow {
+  from { filter: drop-shadow(0 0 3px rgba(189, 144, 103, .35)); }
+  to { filter: drop-shadow(0 0 11px rgba(224, 184, 137, .95)); }
 }
 @media (prefers-reduced-motion: reduce) {
+  .brand-mark svg,
   .brand-mark svg path:first-child {
     animation: none;
     stroke-dasharray: none;
+    filter: none;
   }
 }

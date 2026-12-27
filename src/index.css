@@ -637,3 +637,14 @@ footer { border-top-color: #302820; }
     filter: none;
   }
 }
+
+
+/* Y2Mate-style inspect and convert workflow */
+.media-preview { display:flex; align-items:center; gap:14px; margin:0 0 18px; padding:12px; border:1px solid rgba(220,166,78,.34); border-radius:13px; background:linear-gradient(120deg,rgba(220,166,78,.09),rgba(10,10,10,.62)); }
+.media-thumb { width:116px; height:72px; flex:0 0 116px; object-fit:cover; border-radius:8px; background:#17130e; }
+.media-details { display:flex; min-width:0; flex:1; flex-direction:column; gap:5px; }
+.media-details strong { overflow-wrap:anywhere; color:#f4ead8; font-size:13px; line-height:1.45; }
+.media-details > span:last-child { color:#b9aa92; font-size:11px; }
+.media-kicker { color:#dca64e; font-size:9px; font-weight:800; letter-spacing:1.2px; }
+.text-button { border:0; padding:8px; color:#dca64e; background:transparent; font-size:11px; font-weight:700; white-space:nowrap; }
+@media (max-width:600px) { .media-preview { align-items:flex-start; flex-wrap:wrap; } .media-thumb { width:92px; height:62px; flex-basis:92px; } .text-button { margin-left:auto; } }

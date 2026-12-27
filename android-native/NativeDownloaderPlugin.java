@@ -64,8 +64,11 @@ public class NativeDownloaderPlugin extends Plugin {
         }
 
         final String processId = UUID.randomUUID().toString();
+        final String downloadUrl = url;
+        final String downloadFormat = format;
+        final String downloadQuality = quality;
         activeProcessId = processId;
-        executor.execute(() -> runDownload(call, url, format, quality, processId));
+        executor.execute(() -> runDownload(call, downloadUrl, downloadFormat, downloadQuality, processId));
     }
 
     private void runDownload(PluginCall call, String url, String format, String quality, String processId) {

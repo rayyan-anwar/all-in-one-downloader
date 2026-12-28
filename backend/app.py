@@ -6,6 +6,7 @@ import ipaddress
 import os
 import shutil
 import socket
+import subprocess
 import tempfile
 import threading
 import time
@@ -161,6 +162,92 @@ def public_info(info: dict) -> dict:
     }
 
 
+
+def pytubefix_streams(url: str):
+    # Secondary extractor from the user-requested MIT-licensed API project.
+    # It uses the same Render network/IP; it is not an access-control bypass.
+    from pytubefix import YouTube
+    yt = YouTube(url)
+    streams = yt.streams
+    return yt, streams
+
+
+def pytubefix_public_info(url: str) -> dict:
+    yt, streams = pytubefix_streams(url)
+    formats = []
+    for stream in streams:
+        resolution = getattr(stream, "resolution", None)
+        formats.append({
+            "format_id": str(getattr(stream, "itag", "")),
+            "ext": getattr(stream, "subtype", None),
+            "resolution": resolution or ("audio only" if getattr(stream, "only_audio", False) else None),
+            "filesize": getattr(stream, "filesize", None),
+            "has_video": bool(getattr(stream, "includes_video_track", False)),
+            "has_audio": bool(getattr(stream, "includes_audio_track", False)),
+        })
+    return {
+        "id": getattr(yt, "video_id", None),
+        "title": getattr(yt, "title", None) or "media",
+        "extractor": "Pytubefix",
+        "duration": getattr(yt, "length", None),
+        "thumbnail": getattr(yt, "thumbnail_url", None),
+        "is_playlist": False,
+        "formats": formats[:80],
+    }
+
+
+def download_with_pytubefix(url: str, folder: Path, fmt: str, quality: str, cancel: threading.Event) -> Path:
+    yt, streams = pytubefix_streams(url)
+    duration = getattr(yt, "length", None)
+    if duration and duration > MAX_DURATION:
+        raise RuntimeError("Media duration exceeds configured limit.")
+    safe_title = "".join(ch if ch.isalnum() or ch in "-_ " else "_" for ch in (getattr(yt, "title", None) or "media"))[:90].strip() or "media"
+    video_id = getattr(yt, "video_id", None) or uuid.uuid4().hex[:12]
+    if fmt == "mp4":
+        candidates = list(streams.filter(progressive=True, file_extension="mp4"))
+        eligible = []
+        for stream in candidates:
+            raw = getattr(stream, "resolution", None) or ""
+            try:
+                height = int(raw.lower().replace("p", ""))
+            except (TypeError, ValueError):
+                continue
+            if height <= int(quality):
+                eligible.append((height, stream))
+        if not eligible:
+            raise RuntimeError("Pytubefix found no progressive MP4 stream at or below the selected quality.")
+        stream = max(eligible, key=lambda item: item[0])[1]
+        if cancel.is_set():
+            raise RuntimeError("Download cancelled.")
+        path = Path(stream.download(output_path=str(folder), filename=f"{safe_title}-{video_id}.mp4"))
+    else:
+        candidates = list(streams.filter(only_audio=True))
+        if not candidates:
+            candidates = list(streams.filter(progressive=True, file_extension="mp4"))
+        if not candidates:
+            raise RuntimeError("Pytubefix found no audio stream.")
+        stream = max(candidates, key=lambda item: getattr(item, "abr", "") or "")
+        if cancel.is_set():
+            raise RuntimeError("Download cancelled.")
+        source = Path(stream.download(output_path=str(folder), filename=f"{safe_title}-{video_id}-source"))
+        target = folder / f"{safe_title}-{video_id}.mp3"
+        command = [shutil.which("ffmpeg") or "ffmpeg", "-y", "-i", str(source), "-vn", "-b:a", f"{quality}k", str(target)]
+        completed = subprocess.run(command, capture_output=True, text=True, timeout=MAX_DURATION + 300, check=False)
+        if completed.returncode != 0 or not target.is_file():
+            raise RuntimeError("FFmpeg could not convert the Pytubefix audio stream to MP3.")
+        source.unlink(missing_ok=True)
+        path = target
+    if cancel.is_set():
+        path.unlink(missing_ok=True)
+        raise RuntimeError("Download cancelled.")
+    if not path.is_file() or path.stat().st_size <= 0:
+        raise RuntimeError("Pytubefix did not produce a valid output file.")
+    if path.stat().st_size > MAX_FILE_MB * 1024 * 1024:
+        path.unlink(missing_ok=True)
+        raise RuntimeError("The processed file exceeds the configured size limit.")
+    return path
+
+
 def prune_jobs():
     cutoff = time.time() - JOB_TTL
     with jobs_lock:
@@ -215,8 +302,13 @@ def info():
         return jsonify({"error": "Too many requests. Please wait before trying again."}), 429
     try:
         url = validate_url((request.get_json(silent=True) or {}).get("url"))
-        with YoutubeDL(ydl_options(skip_download=True, extract_flat=False)) as ydl:
-            data = ydl.extract_info(url, download=False)
+        try:
+            with YoutubeDL(ydl_options(skip_download=True, extract_flat=False)) as ydl:
+                data = ydl.extract_info(url, download=False)
+        except Exception:
+            if not is_youtube_url(url):
+                raise
+            data = pytubefix_public_info(url)
         if not data:
             return jsonify({"error": "No media information was returned."}), 422
         if data.get("duration") and data["duration"] > MAX_DURATION:
@@ -275,8 +367,15 @@ def run_download(job_id: str, url: str, fmt: str, quality: str):
             postprocessors=postprocessors,
             merge_output_format="mp4" if fmt == "mp4" else None,
         )
-        with YoutubeDL(opts) as ydl:
-            code = ydl.download([url])
+        try:
+            with YoutubeDL(opts) as ydl:
+                code = ydl.download([url])
+        except Exception as primary_error:
+            if not is_youtube_url(url):
+                raise
+            APP.logger.warning("yt-dlp failed for YouTube; trying Pytubefix fallback: %s", primary_error)
+            download_with_pytubefix(url, folder, fmt, quality, cancel)
+            code = 0
         outputs = [p for p in folder.iterdir() if p.is_file() and p.stat().st_size]
         if code != 0 or not outputs:
             raise RuntimeError("The downloader did not produce a completed media file.")

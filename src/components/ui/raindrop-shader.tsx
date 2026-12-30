@@ -206,6 +206,8 @@ export const RaindropShader = ({
         alt=""
         src={poster ?? src}
         className="raindrop-poster"
+        loading="lazy"
+        decoding="async"
       />
       <canvas
         ref={canvas}

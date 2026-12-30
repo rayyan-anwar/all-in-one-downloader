@@ -167,3 +167,39 @@ def test_detects_youtube_hosts(url):
 
 def test_does_not_classify_unrelated_host_as_youtube():
     assert not api.is_youtube_url("https://notyoutube.com/video")
+
+
+def test_info_cache_round_trip_uses_bounded_local_fallback(monkeypatch):
+    monkeypatch.setattr(api, "_redis_checked", True)
+    monkeypatch.setattr(api, "_redis_client", None)
+    monkeypatch.setattr(api, "_local_info_cache", {})
+    payload = {"title": "sample", "formats": []}
+    api.set_cached_info("https://youtube.com/watch?v=abcdefghijk", payload)
+    assert api.get_cached_info("https://youtube.com/watch?v=abcdefghijk") == payload
+    assert api.get_cached_info("https://youtube.com/watch?v=anotherid") is None
+
+
+def test_info_cache_key_does_not_expose_raw_url():
+    key = api.info_cache_key("https://youtube.com/watch?v=abcdefghijk")
+    assert key.startswith("aio:media-info:v1:")
+    assert "abcdefghijk" not in key
+
+
+def test_job_history_paginates_and_is_scoped_to_requester(client, monkeypatch):
+    monkeypatch.setattr(api, "prune_jobs", lambda: None)
+    monkeypatch.setattr(api, "jobs", {
+        "one": {"id": "one", "status": "complete", "created": 3, "owner": "127.0.0.1"},
+        "two": {"id": "two", "status": "queued", "created": 2, "owner": "127.0.0.1"},
+        "three": {"id": "three", "status": "complete", "created": 1, "owner": "192.0.2.5"},
+    })
+    response = client.get("/api/jobs?page=1&per_page=1")
+    assert response.status_code == 200
+    assert response.json["total"] == 2
+    assert response.json["pages"] == 2
+    assert [item["id"] for item in response.json["items"]] == ["one"]
+    assert "owner" not in response.json["items"][0]
+
+
+def test_job_history_rejects_invalid_pagination(client):
+    response = client.get("/api/jobs?page=bad")
+    assert response.status_code == 400

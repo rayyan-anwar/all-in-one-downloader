@@ -11,6 +11,7 @@ services:
       API_TOKEN: "${API_TOKEN:?Set API_TOKEN in your .env file}"
       MAX_MEDIA_DURATION: "14400"
       MAX_DOWNLOAD_MB: "1024"
+      REDIS_URL: "redis://redis:6379/0"
     read_only: true
     tmpfs:
       - /tmp:size=2g,mode=1777
@@ -18,4 +19,22 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    depends_on:
+      redis:
+        condition: service_healthy
 
+  redis:
+    image: redis:7-alpine
+    container_name: all-in-one-downloader-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  redis-data:

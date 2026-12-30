@@ -48,6 +48,7 @@ Public access means anyone can use the service, but it can also be abused or hit
 
 - `GET /api/health`
 - `POST /api/info`
+- `GET /api/jobs?page=1&per_page=10` (paginated history for the requesting client)
 - `POST /api/jobs`
 - `GET /api/jobs/{id}`
 - `POST /api/jobs/{id}/cancel`
@@ -67,7 +68,7 @@ GitHub Pages deploys from `main`:
 
 Render deploys the Docker service defined in `render.yaml`. The active API endpoint is `https://all-in-one-downloader-api-recovery.onrender.com`. CORS allows the GitHub Pages website and Capacitor's Android WebView origins. Deno plus yt-dlp-ejs and the BgUtil PO-token provider are configured for YouTube extraction. The backend leaves YouTube player-client selection to the installed yt-dlp release so its maintained default client set can evolve; the earlier hard-coded mweb/web_embedded pair unnecessarily restricted extraction. The BgUtil PO-token provider remains installed for clients that require it. This does not override YouTube sign-in or IP-based bot restrictions. FFmpeg and ffprobe are required for MP3 extraction and MP4 merging. The health endpoint checks these runtime dependencies before accepting downloads.
 
-Render free services may sleep while idle. Jobs and files use in-memory state and temporary local storage; a service restart clears them. One Gunicorn worker is required while job state remains in memory.
+Render free services may sleep while idle. Jobs and files use in-memory state and temporary local storage; a service restart clears them. One Gunicorn worker is required while job state remains in memory. Media metadata is cached for five minutes; Redis is used when `REDIS_URL` is configured, with a bounded in-process fallback otherwise. Docker Compose starts a Redis 7 container automatically. Render's `REDIS_URL` is an optional secret environment variable and must point to a separately provisioned Redis-compatible service to enable shared Redis caching. Job history uses a single in-memory snapshot and pagination; the project has no SQL/ORM layer, so there are no SQL N+1 queries.
 
 ## Production verification
 

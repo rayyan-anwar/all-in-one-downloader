@@ -7,7 +7,7 @@ type Job = {
   id: string; status: 'queued' | 'downloading' | 'processing' | 'complete' | 'error' | 'cancelled';
   progress?: number; localUri?: string;
   downloaded_bytes?: number; total_bytes?: number; speed?: number; eta?: number;
-  filename?: string; size?: number; error?: string;
+  filename?: string; size?: number; error?: string; created?: number;
 };
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'https://all-in-one-downloader-api-recovery.onrender.com').replace(/\/+$/, '');
@@ -42,6 +42,11 @@ async function readJson(response: Response) {
 
 function App() {
   const [url, setUrl] = useState('');
+  const [debouncedUrl, setDebouncedUrl] = useState('');
+  const [history, setHistory] = useState<Job[]>([]);
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyHasMore, setHistoryHasMore] = useState(false);
+  const [historyBusy, setHistoryBusy] = useState(false);
   const [format, setFormat] = useState<'mp4' | 'mp3'>('mp4');
   const [quality, setQuality] = useState('1080');
   const [job, setJob] = useState<Job | null>(null);
@@ -52,15 +57,40 @@ function App() {
   const [notice, setNotice] = useState('');
   const pollRef = useRef(false);
 
-  useEffect(() => () => { pollRef.current = false; }, []);
-
   async function apiFetch(path: string, init: RequestInit = {}) {
     try { return await fetch(API_BASE + path, init); }
     catch { throw new Error('Downloader server is waking up or temporarily unavailable. Wait a moment and try again.'); }
   }
 
+  async function loadHistory(page = 1, append = false) {
+    if (historyBusy) return;
+    setHistoryBusy(true);
+    try {
+      const response = await apiFetch('/api/jobs?page=' + page + '&per_page=5');
+      const data = await readJson(response) as { items?: Job[]; pages?: number };
+      if (!response.ok) return;
+      setHistory(current => append ? [...current, ...(data.items || [])] : (data.items || []));
+      setHistoryPage(page);
+      setHistoryHasMore(page < (data.pages || 0));
+    } catch {
+      // History is optional; the core downloader remains usable if the API is waking up.
+    } finally {
+      setHistoryBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedUrl(url.trim()), 350);
+    return () => window.clearTimeout(timer);
+  }, [url]);
+
+  useEffect(() => {
+    void loadHistory(1, false);
+    return () => { pollRef.current = false; };
+  }, []);
+
   async function startDownload() {
-    if (busy) return;
+    if (busy || url.trim() !== debouncedUrl) return;
     setError(''); setNotice(''); setJob(null);
     if (!url.trim()) { setError('Paste a video or audio link first.'); return; }
     try {
@@ -108,7 +138,7 @@ function App() {
         if (!statusResponse.ok) throw new Error(current.error || 'Could not read conversion progress.');
         setJob(current);
         if (current.status === 'error' || current.status === 'cancelled') throw new Error(current.error || 'The conversion did not complete.');
-        if (current.status === 'complete') { setNotice('Your converted file is ready. Select Download file to save it.'); pollRef.current = false; }
+        if (current.status === 'complete') { setNotice('Your converted file is ready. Select Download file to save it.'); pollRef.current = false; void loadHistory(1, false); }
       }
     } catch (err) {
       pollRef.current = false;
@@ -182,10 +212,10 @@ function App() {
         <div className="download-panel">
           <div className="url-row">
             <div className="url-input"><Link2 size={18} /><input value={url} onChange={event => { setUrl(event.target.value); setMediaInfo(null); setJob(null); setNotice(''); }} onKeyDown={event => event.key === 'Enter' && !busy && startDownload()} placeholder="Paste video link here…" aria-label="Video or audio URL" autoComplete="url" /></div>
-            <button className="primary" onClick={startDownload} disabled={busy}><Download size={17} /> {busy ? (mediaInfo ? 'Converting…' : 'Checking link…') : (mediaInfo ? 'Convert & Download' : 'Get media')}</button>
+            <button className="primary" onClick={startDownload} disabled={busy || url.trim() !== debouncedUrl}><Download size={17} /> {busy ? (mediaInfo ? 'Converting…' : 'Checking link…') : url.trim() !== debouncedUrl ? 'Preparing link…' : (mediaInfo ? 'Convert & Download' : 'Get media')}</button>
           </div>
           {mediaInfo && <div className="media-preview">
-            {mediaInfo.thumbnail && <img className="media-thumb" src={mediaInfo.thumbnail} alt="" referrerPolicy="no-referrer" />}
+            {mediaInfo.thumbnail && <img className="media-thumb" src={mediaInfo.thumbnail} alt="Media thumbnail" loading="lazy" decoding="async" referrerPolicy="no-referrer" />}
             <div className="media-details">
               <span className="media-kicker">MEDIA FOUND</span>
               <strong>{mediaInfo.title || 'Media ready to convert'}</strong>
@@ -211,6 +241,20 @@ function App() {
         <p className="fine-print">*Quality depends on the original source. Only download media you own or have permission to save. Some websites or links may not be supported.</p>
           </div>
         </RaindropShader>
+      </section>
+      <section className="history-panel" aria-label="Recent downloads">
+        <div className="history-heading">
+          <div><h2>Recent downloads</h2><p>Only jobs created from this connection are shown.</p></div>
+          <button className="text-button" type="button" onClick={() => void loadHistory(1, false)} disabled={historyBusy}>{historyBusy ? 'Refreshing…' : 'Refresh'}</button>
+        </div>
+        {history.length === 0 ? <p className="history-empty">No recent downloads yet.</p> : <ul className="history-list">
+          {history.map(item => <li key={item.id}>
+            <span className="history-file">{item.filename || ('Download ' + item.id.slice(0, 8))}</span>
+            <span className="history-status">{item.status}</span>
+            {item.size ? <span className="history-size">{bytes(item.size)}</span> : null}
+          </li>)}
+        </ul>}
+        {historyHasMore && <button className="secondary history-more" type="button" onClick={() => void loadHistory(historyPage + 1, true)} disabled={historyBusy}>{historyBusy ? 'Loading…' : 'Load more'}</button>}
       </section>
       <footer><p>Free public downloader. No account or API key required. Downloads are processed temporarily and may be removed when the server restarts or expires the job.</p><span>ALL-IN-ONE DOWNLOADER</span></footer>
     </main>

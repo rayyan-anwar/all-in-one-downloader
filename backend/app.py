@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import importlib.util
+import hashlib
+import json
 import urllib.request
 import ipaddress
 import os
@@ -19,6 +21,7 @@ from flask_cors import CORS
 from werkzeug.middleware.proxy_fix import ProxyFix
 from yt_dlp import YoutubeDL
 from yt_dlp.utils import DownloadError
+import redis
 
 APP = Flask(__name__)
 APP.wsgi_app = ProxyFix(APP.wsgi_app, x_for=1, x_proto=1)
@@ -65,6 +68,79 @@ rate_lock = threading.Lock()
 rate_counter = 0
 MAX_RATE_KEYS = 10000
 RATE_KEY_TTL = 3600
+REDIS_URL = os.getenv("REDIS_URL", "").strip()
+INFO_CACHE_TTL = int(os.getenv("INFO_CACHE_TTL_SECONDS", "300"))
+_redis_client = None
+_redis_checked = False
+_redis_lock = threading.Lock()
+_local_info_cache: dict[str, tuple[float, dict]] = {}
+_local_info_cache_lock = threading.Lock()
+LOCAL_INFO_CACHE_LIMIT = 256
+
+
+def redis_client():
+    global _redis_client, _redis_checked
+    if not REDIS_URL:
+        return None
+    with _redis_lock:
+        if _redis_checked:
+            return _redis_client
+        _redis_checked = True
+        try:
+            candidate = redis.Redis.from_url(
+                REDIS_URL, socket_connect_timeout=0.5, socket_timeout=0.5,
+                health_check_interval=30, decode_responses=True,
+            )
+            candidate.ping()
+            _redis_client = candidate
+        except redis.RedisError:
+            APP.logger.warning("Redis is unavailable; using bounded in-process metadata cache.")
+            _redis_client = None
+        return _redis_client
+
+
+def info_cache_key(url: str) -> str:
+    digest = hashlib.sha256(url.encode("utf-8")).hexdigest()
+    return "aio:media-info:v1:" + digest
+
+
+def get_cached_info(url: str):
+    key = info_cache_key(url)
+    client = redis_client()
+    if client is not None:
+        try:
+            value = client.get(key)
+            return json.loads(value) if value else None
+        except (redis.RedisError, ValueError, TypeError):
+            APP.logger.warning("Redis metadata cache read failed; falling back to local cache.")
+    now = time.monotonic()
+    with _local_info_cache_lock:
+        item = _local_info_cache.get(key)
+        if item and item[0] > now:
+            return item[1]
+        _local_info_cache.pop(key, None)
+    return None
+
+
+def set_cached_info(url: str, data: dict):
+    key = info_cache_key(url)
+    client = redis_client()
+    if client is not None:
+        try:
+            client.setex(key, INFO_CACHE_TTL, json.dumps(data, separators=(",", ":")))
+            return
+        except (redis.RedisError, TypeError, ValueError):
+            APP.logger.warning("Redis metadata cache write failed; using local cache.")
+    now = time.monotonic()
+    with _local_info_cache_lock:
+        if len(_local_info_cache) >= LOCAL_INFO_CACHE_LIMIT:
+            oldest = min(_local_info_cache, key=lambda item: _local_info_cache[item][0])
+            _local_info_cache.pop(oldest, None)
+        _local_info_cache[key] = (now + INFO_CACHE_TTL, data)
+
+
+def public_job(item: dict) -> dict:
+    return {key: value for key, value in item.items() if key != "owner"}
 
 
 def rate_limited(bucket: str, limit: int, window_seconds: int):
@@ -292,6 +368,7 @@ def health():
         "youtube_po_token_provider": BGUTIL_PROVIDER_CONFIG,
         "youtube_player_clients": "yt-dlp-default",
         "download_dir_writable": download_dir_writable,
+        "redis_cache": redis_client() is not None,
     }
     return jsonify(payload), 200 if ready else 503
 
@@ -302,6 +379,11 @@ def info():
         return jsonify({"error": "Too many requests. Please wait before trying again."}), 429
     try:
         url = validate_url((request.get_json(silent=True) or {}).get("url"))
+        cached = get_cached_info(url)
+        if cached is not None:
+            response = jsonify(cached)
+            response.headers["X-Metadata-Cache"] = "HIT"
+            return response
         try:
             with YoutubeDL(ydl_options(skip_download=True, extract_flat=False)) as ydl:
                 data = ydl.extract_info(url, download=False)
@@ -313,7 +395,11 @@ def info():
             return jsonify({"error": "No media information was returned."}), 422
         if data.get("duration") and data["duration"] > MAX_DURATION:
             return jsonify({"error": "The media exceeds the configured duration limit."}), 413
-        return jsonify(public_info(data))
+        result = public_info(data)
+        set_cached_info(url, result)
+        response = jsonify(result)
+        response.headers["X-Metadata-Cache"] = "MISS"
+        return response
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 400
     except DownloadError as exc:
@@ -423,6 +509,33 @@ def run_download(job_id: str, url: str, fmt: str, quality: str):
             job_cancel.pop(job_id, None)
 
 
+@APP.get("/api/jobs")
+def list_jobs():
+    if rate_limited("list_jobs", 60, 60):
+        return jsonify({"error": "Too many history requests. Please slow down."}), 429
+    try:
+        page = max(1, int(request.args.get("page", "1")))
+        per_page = min(50, max(1, int(request.args.get("per_page", "10"))))
+    except (TypeError, ValueError):
+        return jsonify({"error": "Page and per_page must be integers."}), 400
+    prune_jobs()
+    owner = request.remote_addr or "unknown"
+    # Take one locked snapshot and paginate in memory; there is no per-item
+    # database lookup (and this service currently has no SQL/ORM layer).
+    with jobs_lock:
+        records = [public_job(item) for item in jobs.values() if item.get("owner") == owner]
+    records.sort(key=lambda item: item.get("created", 0), reverse=True)
+    total = len(records)
+    start = (page - 1) * per_page
+    return jsonify({
+        "items": records[start:start + per_page],
+        "page": page,
+        "per_page": per_page,
+        "total": total,
+        "pages": (total + per_page - 1) // per_page,
+    })
+
+
 @APP.post("/api/jobs")
 def create_job():
     if rate_limited("create_job", 5, 3600):
@@ -444,7 +557,7 @@ def create_job():
                 return jsonify({"error": "The download service is busy. Try again shortly."}), 429
             job_id = uuid.uuid4().hex
             job_cancel[job_id] = threading.Event()
-            jobs[job_id] = {"id": job_id, "status": "queued", "created": time.time()}
+            jobs[job_id] = {"id": job_id, "status": "queued", "created": time.time(), "owner": request.remote_addr or "unknown"}
             threading.Thread(target=run_download, args=(job_id, url, fmt, quality), daemon=True).start()
         return jsonify({"id": job_id, "status": "queued"}), 202
     except ValueError as exc:
@@ -457,9 +570,9 @@ def job_status(job_id):
         return jsonify({"error": "Too many progress requests. Please slow down."}), 429
     with jobs_lock:
         item = jobs.get(job_id)
-        if not item:
+        if not item or item.get("owner") != (request.remote_addr or "unknown"):
             return jsonify({"error": "Job not found."}), 404
-        return jsonify(dict(item))
+        return jsonify(public_job(item))
 
 
 @APP.post("/api/jobs/<job_id>/cancel")
@@ -467,8 +580,9 @@ def cancel_job(job_id):
     if rate_limited("cancel_job", 10, 60):
         return jsonify({"error": "Too many cancellation requests."}), 429
     with jobs_lock:
+        item = jobs.get(job_id)
         event = job_cancel.get(job_id)
-        if not event:
+        if not event or not item or item.get("owner") != (request.remote_addr or "unknown"):
             return jsonify({"error": "This job is no longer active."}), 409
         event.set()
     return jsonify({"status": "cancellation_requested"}), 202
@@ -480,7 +594,9 @@ def download_job_file(job_id):
         return jsonify({"error": "Too many file requests. Please wait."}), 429
     with jobs_lock:
         item = jobs.get(job_id)
-        if not item or item.get("status") != "complete":
+        if not item or item.get("owner") != (request.remote_addr or "unknown"):
+            return jsonify({"error": "The download is not available."}), 404
+        if item.get("status") != "complete":
             return jsonify({"error": "The download is not ready."}), 409
         filename = item.get("filename", "")
     if not filename or Path(filename).name != filename:
